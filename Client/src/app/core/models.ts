@@ -26,6 +26,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   [Role.Waiter]: 'Waiter',
   [Role.Kitchen]: 'Kitchen',
   [Role.Bartender]: 'Bartender',
+  [Role.Storekeeper]: 'Storekeeper',
 };
 
 export function roleLabel(role: Role | string): string {
@@ -848,3 +849,201 @@ export function hasNoTable(order: Order | KitchenTicket | Bill | null | undefine
 export function orderTypeLabel(order: Order | KitchenTicket | Bill | null | undefined): string {
   return isTakeout(order) ? 'Takeout' : isTakeaway(order) ? 'Takeaway' : 'Dine-in';
 }
+
+/* ------------------------------------------------------------------ */
+/* Inventory                                                           */
+/* ------------------------------------------------------------------ */
+
+export type InventoryUnitKind = 'WEIGHT' | 'VOLUME' | 'COUNT';
+
+export interface InventoryCategory {
+  id: string;
+  name: string;
+  nameAm?: string | null;
+  description?: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  itemCount: number;
+}
+
+export interface InventoryUnit {
+  id: string;
+  code: string;
+  name: string;
+  nameAm?: string | null;
+  kind: InventoryUnitKind;
+  displayOrder: number;
+  isActive: boolean;
+}
+
+export interface InventoryLocation {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface InventoryItemUnit {
+  unitId: string;
+  code: string;
+  name: string;
+  kind: InventoryUnitKind;
+  factorToBase: number;
+  isDefaultPurchase: boolean;
+}
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  nameAm?: string | null;
+  sku?: string | null;
+  notes?: string | null;
+  categoryId: string;
+  categoryName: string;
+  baseUnitId: string;
+  baseUnitCode: string;
+  baseUnitName: string;
+  minQuantity: number;
+  isActive: boolean;
+  units: InventoryItemUnit[];
+}
+
+export interface InventoryBalance {
+  itemId: string;
+  itemName: string;
+  itemNameAm?: string | null;
+  sku?: string | null;
+  categoryName: string;
+  locationId: string;
+  locationName: string;
+  baseUnitCode: string;
+  quantity: number;
+  averageCost: number;
+  stockValue: number;
+  minQuantity: number;
+  isLow: boolean;
+  isActive: boolean;
+}
+
+export interface InventoryCategoryInput {
+  name: string;
+  nameAm?: string | null;
+  description?: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface InventoryItemUnitInput {
+  unitId: string;
+  factorToBase: number;
+  isDefaultPurchase: boolean;
+}
+
+export interface InventoryItemInput {
+  name: string;
+  nameAm?: string | null;
+  sku?: string | null;
+  notes?: string | null;
+  categoryId: string;
+  baseUnitId: string;
+  minQuantity: number;
+  isActive: boolean;
+  units: InventoryItemUnitInput[];
+}
+
+export interface OpeningStockInput {
+  itemId: string;
+  locationId: string;
+  unitId: string;
+  quantity: number;
+  unitCost: number;
+  note?: string | null;
+}
+
+export interface PurchaseLineInput {
+  itemId: string;
+  unitId: string;
+  quantity: number;
+  unitCost: number;
+}
+
+export interface RecordPurchaseInput {
+  locationId: string;
+  receivedAt?: string | null;
+  note?: string | null;
+  lines: PurchaseLineInput[];
+}
+
+export interface PurchaseLine {
+  itemId: string;
+  itemName: string;
+  sku?: string | null;
+  unitId: string;
+  unitCode: string;
+  quantity: number;
+  factorToBase: number;
+  quantityInBase: number;
+  baseUnitCode: string;
+  unitCost: number;
+  costPerBaseUnit: number;
+  lineTotal: number;
+}
+
+export interface PurchaseReceipt {
+  id: string;
+  reference: string;
+  locationId: string;
+  locationName: string;
+  receivedAt: string;
+  note?: string | null;
+  totalCost: number;
+  createdByUserId?: string | null;
+  createdAt: string;
+  lines: PurchaseLine[];
+}
+
+export interface TransferLineInput {
+  itemId: string;
+  unitId: string;
+  quantity: number;
+}
+
+export interface CreateTransferInput {
+  fromLocationId: string;
+  toLocationId: string;
+  note?: string | null;
+  lines: TransferLineInput[];
+}
+
+export interface TransferLine {
+  itemId: string;
+  itemName: string;
+  sku?: string | null;
+  unitId: string;
+  unitCode: string;
+  quantity: number;
+  factorToBase: number;
+  quantityInBase: number;
+  baseUnitCode: string;
+  unitCost: number;
+  lineTotal: number;
+}
+
+export interface StockTransfer {
+  id: string;
+  reference: string;
+  fromLocationId: string;
+  fromLocationName: string;
+  toLocationId: string;
+  toLocationName: string;
+  note?: string | null;
+  totalCost: number;
+  createdByUserId?: string | null;
+  createdAt: string;
+  lines: TransferLine[];
+}
+
+export const INVENTORY_UNIT_KIND_LABEL: Record<InventoryUnitKind, string> = {
+  WEIGHT: 'Weight',
+  VOLUME: 'Volume',
+  COUNT: 'Quantity',
+};

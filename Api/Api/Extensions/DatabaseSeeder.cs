@@ -5,8 +5,10 @@ using Microsoft.Extensions.Logging;
 using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Identity;
+using RestaurantManagement.Infrustructure.Enums.Inventory;
 using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Identity;
+using RestaurantManagement.Infrustructure.Models.Inventory;
 
 namespace RestaurantManagement.Api.Extensions;
 
@@ -38,7 +40,7 @@ public static class DatabaseSeeder
 
         var permissions = await db.Permissions.ToDictionaryAsync(p => p.Name, p => p.Id, ct);
 
-        foreach (var roleName in new[] { Roles.SuperAdmin, Roles.Owner,  Roles.Manager , Roles.Cashier, Roles.Waiter, Roles.Kitchen, Roles.Bartender })
+        foreach (var roleName in new[] { Roles.SuperAdmin, Roles.Owner,  Roles.Manager , Roles.Cashier, Roles.Waiter, Roles.Kitchen, Roles.Bartender, Roles.Storekeeper })
         {
             if (!await db.Roles.AnyAsync(r => r.Name == roleName, ct))
                 db.Roles.Add(new Role { Id = Guid.NewGuid(), Name = roleName, Description = $"{roleName} role", IsActive = true });
@@ -66,7 +68,10 @@ public static class DatabaseSeeder
             Permissions.ReportsView,
             Permissions.TablesView, Permissions.TablesManage, Permissions.BillsGenerate, Permissions.BillsReopen,
             Permissions.BillsDiscount,
-            Permissions.SettingsView, Permissions.SettingsManage
+            Permissions.SettingsView, Permissions.SettingsManage,
+            Permissions.InventoryView, Permissions.InventoryItemsManage, Permissions.InventoryPurchase,
+            Permissions.InventoryTransfer, Permissions.InventoryRecipesManage, Permissions.InventoryWaste,
+            Permissions.InventoryAdjust, Permissions.InventoryApprove, Permissions.InventoryReports
         }, permissions, db, ct);
 
         await EnsureRolePermissionsAsync(roles[Roles.Cashier], new[]
@@ -87,12 +92,22 @@ public static class DatabaseSeeder
 
         await EnsureRolePermissionsAsync(roles[Roles.Kitchen], new[]
         {
-            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.KitchenView, Permissions.KitchenUpdate, Permissions.KitchenCancel
+            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.KitchenView, Permissions.KitchenUpdate, Permissions.KitchenCancel,
+            Permissions.InventoryView
         }, permissions, db, ct);
 
         await EnsureRolePermissionsAsync(roles[Roles.Bartender], new[]
         {
-            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.BarView, Permissions.BarUpdate, Permissions.BarCancel
+            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.BarView, Permissions.BarUpdate, Permissions.BarCancel,
+            Permissions.InventoryView
+        }, permissions, db, ct);
+
+        await EnsureRolePermissionsAsync(roles[Roles.Storekeeper], new[]
+        {
+            Permissions.MenuView,
+            Permissions.InventoryView, Permissions.InventoryItemsManage, Permissions.InventoryPurchase,
+            Permissions.InventoryTransfer, Permissions.InventoryWaste, Permissions.InventoryAdjust,
+            Permissions.InventoryReports
         }, permissions, db, ct);
 
         await db.SaveChangesAsync(ct);
@@ -118,6 +133,8 @@ public static class DatabaseSeeder
             });
             await db.SaveChangesAsync(ct);
         }
+
+        await EnsureInventoryCatalogueAsync(db, ct);
 
         var superAdminRole = roles[Roles.SuperAdmin];
 
@@ -206,6 +223,40 @@ public static class DatabaseSeeder
 
             db.UserShifts.Add(new UserShift { UserId = user.Id, ShiftId = morningShift.Id });
             user.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task EnsureInventoryCatalogueAsync(RestaurantDbContext db, CancellationToken ct)
+    {
+        if (!await db.UnitsOfMeasure.AnyAsync(ct))
+        {
+            db.UnitsOfMeasure.AddRange(
+                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "KG", Name = "Kilogram", NameAm = "ኪሎግራም", Kind = UnitKind.Weight, DisplayOrder = 10, IsActive = true },
+                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "G", Name = "Gram", NameAm = "ግራም", Kind = UnitKind.Weight, DisplayOrder = 20, IsActive = true },
+                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "L", Name = "Litre", NameAm = "ሊትር", Kind = UnitKind.Volume, DisplayOrder = 30, IsActive = true },
+                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "ML", Name = "Millilitre", NameAm = "ሚሊሊትር", Kind = UnitKind.Volume, DisplayOrder = 40, IsActive = true },
+                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "PIECE", Name = "Piece", NameAm = "ቁራጭ", Kind = UnitKind.Count, DisplayOrder = 50, IsActive = true },
+                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "BOTTLE", Name = "Bottle", NameAm = "ጠርሙስ", Kind = UnitKind.Count, DisplayOrder = 60, IsActive = true },
+                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "PACKET", Name = "Packet", NameAm = "ፓኬት", Kind = UnitKind.Count, DisplayOrder = 70, IsActive = true });
+        }
+
+        if (!await db.InventoryLocations.AnyAsync(ct))
+        {
+            db.InventoryLocations.AddRange(
+                new InventoryLocation { Id = Guid.NewGuid(), Code = "MAIN", Name = "Main Store", SortOrder = 10, IsActive = true },
+                new InventoryLocation { Id = Guid.NewGuid(), Code = "KITCHEN", Name = "Kitchen", SortOrder = 20, IsActive = true });
+        }
+
+        if (!await db.InventoryCategories.AnyAsync(ct))
+        {
+            db.InventoryCategories.AddRange(
+                new InventoryCategory { Id = Guid.NewGuid(), Name = "Dry Goods", NameAm = "ደረቅ ምግቦች", SortOrder = 10, IsActive = true, CreatedAt = DateTime.UtcNow },
+                new InventoryCategory { Id = Guid.NewGuid(), Name = "Fresh Produce", NameAm = "አትክልትና ፍራፍሬ", SortOrder = 20, IsActive = true, CreatedAt = DateTime.UtcNow },
+                new InventoryCategory { Id = Guid.NewGuid(), Name = "Meat & Poultry", NameAm = "ስጋና ዶሮ", SortOrder = 30, IsActive = true, CreatedAt = DateTime.UtcNow },
+                new InventoryCategory { Id = Guid.NewGuid(), Name = "Beverages", NameAm = "መጠጦች", SortOrder = 40, IsActive = true, CreatedAt = DateTime.UtcNow },
+                new InventoryCategory { Id = Guid.NewGuid(), Name = "Cleaning & Supplies", NameAm = "የጽዳት ቁሳቁሶች", SortOrder = 50, IsActive = true, CreatedAt = DateTime.UtcNow });
         }
 
         await db.SaveChangesAsync(ct);

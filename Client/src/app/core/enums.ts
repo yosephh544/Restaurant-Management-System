@@ -13,6 +13,7 @@ export enum Role {
   Waiter = 'WAITER',
   Kitchen = 'KITCHEN',
   Bartender = 'BARTENDER',
+  Storekeeper = 'STOREKEEPER',
 }
 
 /** Mirrors RestaurantManagement.Infrustructure.Enums.Orders.OrderStatus. */

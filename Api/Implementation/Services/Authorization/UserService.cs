@@ -30,7 +30,8 @@ public class UserService : IUserService
         string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(roleName, Roles.Owner, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(roleName, Roles.Manager, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(roleName, Roles.Cashier, StringComparison.OrdinalIgnoreCase);
+        string.Equals(roleName, Roles.Cashier, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(roleName, Roles.Storekeeper, StringComparison.OrdinalIgnoreCase);
 
     private static UserRole ParseLegacyRole(string roleName) =>
         Enum.TryParse<UserRole>(roleName, true, out var role) ? role : UserRole.Waiter;
@@ -253,7 +254,8 @@ public class UserService : IUserService
 
         if (ids.Count == 0)
         {
-            if (!string.Equals(roleName, Roles.Manager, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(roleName, Roles.Manager, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(roleName, Roles.Storekeeper, StringComparison.OrdinalIgnoreCase))
                 throw new ValidationException("ShiftIds", "Choose at least one default shift for this role.");
             return new List<Shift>();
         }

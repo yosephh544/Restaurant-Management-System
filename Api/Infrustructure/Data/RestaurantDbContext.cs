@@ -9,6 +9,7 @@ using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Enums.Billing;
 using RestaurantManagement.Infrustructure.Enums.Menu;
+using RestaurantManagement.Infrustructure.Enums.Inventory;
 
 namespace RestaurantManagement.Infrustructure.Data;
 
@@ -56,6 +57,17 @@ public class RestaurantDbContext : DbContext
 
     // ── Inventory ────────────────────────────────────────────────────────────
     public DbSet<InventorySettingAudit> InventorySettingAudits { get; set; }
+    public DbSet<InventoryCategory> InventoryCategories { get; set; }
+    public DbSet<UnitOfMeasure> UnitsOfMeasure { get; set; }
+    public DbSet<InventoryItem> InventoryItems { get; set; }
+    public DbSet<InventoryItemUnit> InventoryItemUnits { get; set; }
+    public DbSet<InventoryLocation> InventoryLocations { get; set; }
+    public DbSet<InventoryBalance> InventoryBalances { get; set; }
+    public DbSet<StockTransaction> StockTransactions { get; set; }
+    public DbSet<PurchaseReceipt> PurchaseReceipts { get; set; }
+    public DbSet<PurchaseReceiptLine> PurchaseReceiptLines { get; set; }
+    public DbSet<StockTransfer> StockTransfers { get; set; }
+    public DbSet<StockTransferLine> StockTransferLines { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -85,6 +97,17 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<RestaurantSettings>().ToTable("restaurant_settings");
         modelBuilder.Entity<DailyNumberSequence>().ToTable("daily_number_sequences");
         modelBuilder.Entity<InventorySettingAudit>().ToTable("inventory_setting_audits");
+        modelBuilder.Entity<InventoryCategory>().ToTable("inventory_categories");
+        modelBuilder.Entity<UnitOfMeasure>().ToTable("units_of_measure");
+        modelBuilder.Entity<InventoryItem>().ToTable("inventory_items");
+        modelBuilder.Entity<InventoryItemUnit>().ToTable("inventory_item_units");
+        modelBuilder.Entity<InventoryLocation>().ToTable("inventory_locations");
+        modelBuilder.Entity<InventoryBalance>().ToTable("inventory_balances");
+        modelBuilder.Entity<StockTransaction>().ToTable("stock_transactions");
+        modelBuilder.Entity<PurchaseReceipt>().ToTable("purchase_receipts");
+        modelBuilder.Entity<PurchaseReceiptLine>().ToTable("purchase_receipt_lines");
+        modelBuilder.Entity<StockTransfer>().ToTable("stock_transfers");
+        modelBuilder.Entity<StockTransferLine>().ToTable("stock_transfer_lines");
 
         modelBuilder.Entity<DailyNumberSequence>(entity =>
         {
@@ -120,6 +143,153 @@ public class RestaurantDbContext : DbContext
             entity.Property(a => a.NewValue).HasMaxLength(200);
             entity.Property(a => a.ChangedByUsername).IsRequired().HasMaxLength(120);
             entity.HasIndex(a => a.ChangedAt);
+        });
+
+        modelBuilder.Entity<InventoryCategory>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Name).IsRequired().HasMaxLength(80);
+            entity.Property(c => c.NameAm).HasMaxLength(80);
+            entity.Property(c => c.Description).HasMaxLength(300);
+            entity.HasIndex(c => c.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<UnitOfMeasure>(entity =>
+        {
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.Code).IsRequired().HasMaxLength(20);
+            entity.Property(u => u.Name).IsRequired().HasMaxLength(60);
+            entity.Property(u => u.NameAm).HasMaxLength(60);
+            entity.Property(u => u.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(u => u.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<InventoryItem>(entity =>
+        {
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.Name).IsRequired().HasMaxLength(120);
+            entity.Property(i => i.NameAm).HasMaxLength(120);
+            entity.Property(i => i.Sku).HasMaxLength(40);
+            entity.Property(i => i.Notes).HasMaxLength(500);
+            entity.Property(i => i.MinQuantity).HasPrecision(18, 3);
+            entity.HasIndex(i => i.Sku).IsUnique().HasFilter("[Sku] IS NOT NULL");
+            entity.HasIndex(i => i.CategoryId);
+            entity.HasOne(i => i.Category).WithMany(c => c.Items)
+                .HasForeignKey(i => i.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(i => i.BaseUnit).WithMany()
+                .HasForeignKey(i => i.BaseUnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InventoryItemUnit>(entity =>
+        {
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.FactorToBase).HasPrecision(18, 4);
+            entity.HasIndex(u => new { u.ItemId, u.UnitId }).IsUnique();
+            entity.HasOne(u => u.Item).WithMany(i => i.Units)
+                .HasForeignKey(u => u.ItemId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(u => u.Unit).WithMany(u => u.ItemUnits)
+                .HasForeignKey(u => u.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InventoryLocation>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.Code).IsRequired().HasMaxLength(20);
+            entity.Property(l => l.Name).IsRequired().HasMaxLength(80);
+            entity.HasIndex(l => l.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<InventoryBalance>(entity =>
+        {
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.Quantity).HasPrecision(18, 3);
+            entity.Property(b => b.AverageCost).HasPrecision(18, 4);
+            entity.Property(b => b.RowVersion).IsRowVersion();
+            entity.HasIndex(b => new { b.ItemId, b.LocationId }).IsUnique();
+            entity.HasOne(b => b.Item).WithMany(i => i.Balances)
+                .HasForeignKey(b => b.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(b => b.Location).WithMany(l => l.Balances)
+                .HasForeignKey(b => b.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StockTransaction>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.QuantityDelta).HasPrecision(18, 3);
+            entity.Property(t => t.UnitCost).HasPrecision(18, 4);
+            entity.Property(t => t.Type).HasConversion<string>().HasMaxLength(30);
+            entity.Property(t => t.ReferenceType).HasMaxLength(40);
+            entity.Property(t => t.Note).HasMaxLength(300);
+            entity.HasIndex(t => new { t.ItemId, t.LocationId, t.CreatedAt });
+            entity.HasIndex(t => new { t.ReferenceType, t.ReferenceId });
+            entity.HasOne(t => t.Item).WithMany()
+                .HasForeignKey(t => t.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(t => t.Location).WithMany()
+                .HasForeignKey(t => t.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseReceipt>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Reference).IsRequired().HasMaxLength(40);
+            entity.Property(r => r.Note).HasMaxLength(300);
+            entity.Property(r => r.TotalCost).HasPrecision(18, 2);
+            entity.HasIndex(r => r.Reference).IsUnique();
+            entity.HasIndex(r => r.ReceivedAt);
+            entity.HasOne(r => r.Location).WithMany()
+                .HasForeignKey(r => r.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseReceiptLine>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.Quantity).HasPrecision(18, 3);
+            entity.Property(l => l.FactorToBase).HasPrecision(18, 4);
+            entity.Property(l => l.QuantityInBase).HasPrecision(18, 3);
+            entity.Property(l => l.UnitCost).HasPrecision(18, 4);
+            entity.Property(l => l.CostPerBaseUnit).HasPrecision(18, 4);
+            entity.Property(l => l.LineTotal).HasPrecision(18, 2);
+            entity.HasIndex(l => l.PurchaseReceiptId);
+            entity.HasIndex(l => l.ItemId);
+            entity.HasOne(l => l.Receipt).WithMany(r => r.Lines)
+                .HasForeignKey(l => l.PurchaseReceiptId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(l => l.Item).WithMany()
+                .HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(l => l.Unit).WithMany()
+                .HasForeignKey(l => l.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StockTransfer>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Reference).IsRequired().HasMaxLength(40);
+            entity.Property(t => t.Note).HasMaxLength(300);
+            entity.Property(t => t.TotalCost).HasPrecision(18, 2);
+            entity.HasIndex(t => t.Reference).IsUnique();
+            entity.HasIndex(t => t.CreatedAt);
+            entity.HasOne(t => t.FromLocation).WithMany()
+                .HasForeignKey(t => t.FromLocationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(t => t.ToLocation).WithMany()
+                .HasForeignKey(t => t.ToLocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StockTransferLine>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.Quantity).HasPrecision(18, 3);
+            entity.Property(l => l.FactorToBase).HasPrecision(18, 4);
+            entity.Property(l => l.QuantityInBase).HasPrecision(18, 3);
+            entity.Property(l => l.UnitCost).HasPrecision(18, 4);
+            entity.Property(l => l.CostPerBaseUnit).HasPrecision(18, 4);
+            entity.Property(l => l.LineTotal).HasPrecision(18, 2);
+            entity.HasIndex(l => l.StockTransferId);
+            entity.HasIndex(l => l.ItemId);
+            entity.HasOne(l => l.Transfer).WithMany(t => t.Lines)
+                .HasForeignKey(l => l.StockTransferId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(l => l.Item).WithMany()
+                .HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(l => l.Unit).WithMany()
+                .HasForeignKey(l => l.UnitId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<RestaurantTable>(entity =>

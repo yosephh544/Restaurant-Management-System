@@ -12,6 +12,7 @@ export const ROLE_HOME: Record<Role, string> = {
   [Role.Waiter]: '/waiter/orders',
   [Role.Kitchen]: '/kitchen',
   [Role.Bartender]: '/bar',
+  [Role.Storekeeper]: '/inventory/main',
 };
 
 interface TokenResponse {

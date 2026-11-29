@@ -15,7 +15,8 @@ public static class RoleHierarchy
         [Roles.Cashier] = 3,
         [Roles.Waiter] = 4,
         [Roles.Kitchen] = 4,
-        [Roles.Bartender] = 4
+        [Roles.Bartender] = 4,
+        [Roles.Storekeeper] = 4
     };
 
     public static int Rank(string? roleName) =>

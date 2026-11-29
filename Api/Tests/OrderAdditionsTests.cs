@@ -33,6 +33,10 @@ public sealed class OrderAdditionsTests
             Task.FromResult(Guid.NewGuid().ToString("N"));
         public Task<string> NextBillNumberAsync(CancellationToken ct = default) =>
             Task.FromResult(Guid.NewGuid().ToString("N"));
+        public Task<string> NextPurchaseNumberAsync(CancellationToken ct = default) =>
+            Task.FromResult(Guid.NewGuid().ToString("N"));
+        public Task<string> NextTransferNumberAsync(CancellationToken ct = default) =>
+            Task.FromResult(Guid.NewGuid().ToString("N"));
     }
 
     // No SQL Server, application connection strings, or restaurant data are used.

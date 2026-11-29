@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { ApiService } from './api.service';
+import { ApiService, PaginationMeta } from './api.service';
 import { translate } from './i18n';
 import {
   AuditEvent,
@@ -8,10 +8,22 @@ import {
   billIsOpen,
   BillStatus,
   CancellationReport,
+  CreateTransferInput,
   DEFAULT_SETTINGS,
   Issue,
   IssueReason,
+  InventoryBalance,
+  InventoryCategory,
+  InventoryCategoryInput,
+  InventoryItem,
+  InventoryItemInput,
+  InventoryLocation,
+  InventoryUnit,
   ItemStatus,
+  OpeningStockInput,
+  PurchaseReceipt,
+  RecordPurchaseInput,
+  StockTransfer,
   KitchenTicket,
   KitchenTurnaround,
   MenuCategory,
@@ -414,6 +426,15 @@ export class Store {
   readonly shifts = signal<ShiftDefinition[]>([]);
   readonly shiftSchedule = signal<ShiftDay[]>([]);
   readonly myShift = signal<MyShift | null>(null);
+  readonly inventoryCategories = signal<InventoryCategory[]>([]);
+  readonly inventoryUnits = signal<InventoryUnit[]>([]);
+  readonly inventoryLocations = signal<InventoryLocation[]>([]);
+  readonly inventoryItems = signal<InventoryItem[]>([]);
+  readonly inventoryStock = signal<InventoryBalance[]>([]);
+  readonly inventoryPurchases = signal<PurchaseReceipt[]>([]);
+  readonly inventoryPurchaseMeta = signal<PaginationMeta | null>(null);
+  readonly inventoryTransfers = signal<StockTransfer[]>([]);
+  readonly inventoryTransferMeta = signal<PaginationMeta | null>(null);
   readonly reports = signal<Reports>({
     summary: null,
     waiters: [],
@@ -518,8 +539,140 @@ export class Store {
     });
   }
 
-  async loadTables(): Promise<void> {
+  /* ------------------------------------------------------------------ */
+  /* Inventory                                                           */
+  /* ------------------------------------------------------------------ */
+
+  async loadInventoryCatalogue(): Promise<void> {
     await this.guard(async () => {
+      const [categories, units, locations, items] = await Promise.all([
+        this.api.get<InventoryCategory[]>('/inventory/categories?includeInactive=true'),
+        this.api.get<InventoryUnit[]>('/inventory/units'),
+        this.api.get<InventoryLocation[]>('/inventory/locations'),
+        this.api.get<InventoryItem[]>('/inventory/items?includeInactive=true'),
+      ]);
+      this.inventoryCategories.set(categories);
+      this.inventoryUnits.set(units);
+      this.inventoryLocations.set(locations);
+      this.inventoryItems.set(items);
+    });
+  }
+
+  async loadInventoryStock(
+    locationCode: string,
+    options: { search?: string; lowOnly?: boolean; hideZero?: boolean } = {},
+  ): Promise<void> {
+    await this.guard(async () => {
+      const params = new URLSearchParams({ locationCode });
+      if (options.search?.trim()) params.set('search', options.search.trim());
+      if (options.lowOnly) params.set('lowOnly', 'true');
+      if (options.hideZero) params.set('hideZero', 'true');
+      const balances = await this.api.get<InventoryBalance[]>(`/inventory/stock?${params.toString()}`);
+      this.inventoryStock.set(balances);
+    });
+  }
+
+  async saveInventoryCategory(input: InventoryCategoryInput, id?: string): Promise<Result> {
+    return await this.guard(async () => {
+      if (id) await this.api.patch<InventoryCategory>(`/inventory/categories/${id}`, input);
+      else await this.api.post<InventoryCategory>('/inventory/categories', input);
+      const categories = await this.api.get<InventoryCategory[]>('/inventory/categories?includeInactive=true');
+      this.inventoryCategories.set(categories);
+    });
+  }
+
+  async saveInventoryItem(input: InventoryItemInput, id?: string): Promise<Result> {
+    return await this.guard(async () => {
+      if (id) await this.api.patch<InventoryItem>(`/inventory/items/${id}`, input);
+      else await this.api.post<InventoryItem>('/inventory/items', input);
+      const items = await this.api.get<InventoryItem[]>('/inventory/items?includeInactive=true');
+      this.inventoryItems.set(items);
+    });
+  }
+
+  async postOpeningStock(input: OpeningStockInput): Promise<Result> {
+    return await this.guard(async () => {
+      await this.api.post<InventoryBalance>('/inventory/stock/opening', input);
+    });
+  }
+
+  async loadInventoryPurchases(
+    options: {
+      page?: number;
+      pageSize?: number;
+      search?: string;
+      locationId?: string;
+      from?: string;
+      to?: string;
+    } = {},
+  ): Promise<void> {
+    await this.guard(async () => {
+      const result = await this.api.getPaged<PurchaseReceipt>('/inventory/purchases', {
+        page: options.page ?? 1,
+        pageSize: options.pageSize ?? 20,
+        search: options.search?.trim() || undefined,
+        locationId: options.locationId,
+        from: options.from,
+        to: options.to,
+      });
+      this.inventoryPurchases.set(result.data);
+      this.inventoryPurchaseMeta.set(result.pagination);
+    });
+  }
+
+  async recordInventoryPurchase(input: RecordPurchaseInput): Promise<Result> {
+    return await this.guard(async () => {
+      await this.api.post<PurchaseReceipt>('/inventory/purchases', input);
+      await this.refreshInventoryPurchases();
+    });
+  }
+
+  async loadInventoryTransfers(
+    options: {
+      page?: number;
+      pageSize?: number;
+      search?: string;
+      fromLocationId?: string;
+      toLocationId?: string;
+      from?: string;
+      to?: string;
+    } = {},
+  ): Promise<void> {
+    await this.guard(async () => {
+      const result = await this.api.getPaged<StockTransfer>('/inventory/transfers', {
+        page: options.page ?? 1,
+        pageSize: options.pageSize ?? 20,
+        search: options.search?.trim() || undefined,
+        fromLocationId: options.fromLocationId,
+        toLocationId: options.toLocationId,
+        from: options.from,
+        to: options.to,
+      });
+      this.inventoryTransfers.set(result.data);
+      this.inventoryTransferMeta.set(result.pagination);
+    });
+  }
+
+  async createInventoryTransfer(input: CreateTransferInput): Promise<Result> {
+    return await this.guard(async () => {
+      await this.api.post<StockTransfer>('/inventory/transfers', input);
+      await this.refreshInventoryTransfers();
+    });
+  }
+
+  private async refreshInventoryPurchases(): Promise<void> {
+    const result = await this.api.getPaged<PurchaseReceipt>('/inventory/purchases', { page: 1, pageSize: 20 });
+    this.inventoryPurchases.set(result.data);
+    this.inventoryPurchaseMeta.set(result.pagination);
+  }
+
+  private async refreshInventoryTransfers(): Promise<void> {
+    const result = await this.api.getPaged<StockTransfer>('/inventory/transfers', { page: 1, pageSize: 20 });
+    this.inventoryTransfers.set(result.data);
+    this.inventoryTransferMeta.set(result.pagination);
+  }
+
+  async loadTables(): Promise<void> {    await this.guard(async () => {
       const data = await this.api.get<TableDto[]>('/tables');
       this.tables.set(
         data.map((t) => ({
@@ -1381,6 +1534,15 @@ export class Store {
     this.shifts.set([]);
     this.shiftSchedule.set([]);
     this.myShift.set(null);
+    this.inventoryCategories.set([]);
+    this.inventoryUnits.set([]);
+    this.inventoryLocations.set([]);
+    this.inventoryItems.set([]);
+    this.inventoryStock.set([]);
+    this.inventoryPurchases.set([]);
+    this.inventoryPurchaseMeta.set(null);
+    this.inventoryTransfers.set([]);
+    this.inventoryTransferMeta.set(null);
     this.scheduleRange = null;
     this.reports.set({
       summary: null,

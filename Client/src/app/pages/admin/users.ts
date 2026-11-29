@@ -9,7 +9,7 @@ import { Icon } from '../../shared/icon';
 
 interface RoleCard {
   role: Role;
-  icon: 'utensils' | 'table' | 'glass' | 'bill' | 'chart' | 'shield';
+  icon: 'utensils' | 'table' | 'glass' | 'bill' | 'chart' | 'shield' | 'bag';
   blurb: string;
   can: string[];
 }
@@ -241,7 +241,7 @@ interface UserDraft {
               </div>
               @if (!isAdminRole(draft.role)) {
                 <div class="field" style="grid-column: 1 / -1">
-                  <label class="label"> {{ 'Default shifts' | t }} {{ draft.role === Role.Manager ? ('(optional)' | t) : '' }} </label>
+                  <label class="label"> {{ 'Default shifts' | t }} {{ draft.role === Role.Manager || draft.role === Role.Storekeeper ? ('(optional)' | t) : '' }} </label>
                   <div class="shift-picker">
                     @for (shift of activeShifts(); track shift.id) {
                       <label class="shift-option" [class.checked]="draft.shiftIds.includes(shift.id)">
@@ -261,8 +261,8 @@ interface UserDraft {
                     <p class="tiny muted" style="margin: 6px 0 0">{{ 'No active shifts are configured yet.' | t }}</p>
                   }
                   <p class="tiny muted" style="margin: 6px 0 0">
-                    @if (draft.role === Role.Manager) {
-                      {{ 'Leave all unchecked so this manager can sign in at any time. Selecting shifts restricts their sign-in to those windows.' | t }}
+                    @if (draft.role === Role.Manager || draft.role === Role.Storekeeper) {
+                      {{ 'Leave all unchecked so this member can sign in at any time. Selecting shifts restricts their sign-in to those windows.' | t }}
                     } @else {
                       {{ 'Select every shift this staff member works. They can sign in within any selected window (15 minutes early to 60 minutes late).' | t }}
                     }
@@ -353,6 +353,7 @@ export class UsersPage {
     [Role.Waiter]: 4,
     [Role.Kitchen]: 4,
     [Role.Bartender]: 4,
+    [Role.Storekeeper]: 4,
   };
 
   protected readonly roleOptions: Role[] = [
@@ -362,6 +363,7 @@ export class UsersPage {
     Role.Waiter,
     Role.Kitchen,
     Role.Bartender,
+    Role.Storekeeper,
   ];
 
   protected readonly roleCards: RoleCard[] = [
@@ -400,6 +402,12 @@ export class UsersPage {
       icon: 'glass',
       blurb: 'Drinks and bar',
       can: ['Bar board and drink tickets', 'Accept and mark drinks ready', 'Report unavailable drinks'],
+    },
+    {
+      role: Role.Storekeeper,
+      icon: 'bag',
+      blurb: 'Stock room',
+      can: ['Inventory items and opening stock', 'Receive and transfer stock', 'Record waste and counts'],
     },
   ];
 
@@ -472,7 +480,7 @@ export class UsersPage {
       shiftIds:
         this.isAdminRole(role)
           ? []
-          : this.draft.shiftIds.length || role === Role.Manager
+          : this.draft.shiftIds.length || role === Role.Manager || role === Role.Storekeeper
             ? this.draft.shiftIds
             : fallbackShift
               ? [fallbackShift]
@@ -523,7 +531,8 @@ export class UsersPage {
       this.error.set(translate('Set a password for this account so the member can sign in.'));
       return;
     }
-    if (!this.isAdminRole(this.draft.role) && this.draft.role !== Role.Manager && !this.draft.shiftIds.length) {
+    if (!this.isAdminRole(this.draft.role) && this.draft.role !== Role.Manager &&
+        this.draft.role !== Role.Storekeeper && !this.draft.shiftIds.length) {
       this.error.set(translate('Choose at least one default shift for this staff member.'));
       return;
     }
@@ -555,7 +564,7 @@ export class UsersPage {
   }
 
   protected needsPassword(role: Role): boolean {
-    return this.isAdminRole(role) || role === Role.Manager || role === Role.Cashier;
+    return this.isAdminRole(role) || role === Role.Manager || role === Role.Cashier || role === Role.Storekeeper;
   }
 
   protected isAdminRole(role: Role): boolean {

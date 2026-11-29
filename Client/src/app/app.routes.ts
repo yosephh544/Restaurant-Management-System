@@ -199,6 +199,41 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'inventory',
+        canActivate: [roleGuard],
+        data: { roles: [Role.Manager, Role.Owner, Role.SuperAdmin, Role.Storekeeper] },
+        children: [
+          {
+            path: 'items',
+            title: 'Inventory items · Majete Corner',
+            loadComponent: () => import('./pages/inventory/items').then((m) => m.InventoryItemsPage),
+          },
+          {
+            path: 'main',
+            title: 'Main store · Majete Corner',
+            data: { locationCode: 'MAIN' },
+            loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
+          },
+          {
+            path: 'kitchen',
+            title: 'Kitchen store · Majete Corner',
+            data: { locationCode: 'KITCHEN' },
+            loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
+          },
+          {
+            path: 'purchases',
+            title: 'Purchases · Majete Corner',
+            loadComponent: () => import('./pages/inventory/purchases').then((m) => m.InventoryPurchasesPage),
+          },
+          {
+            path: 'transfers',
+            title: 'Stock transfers · Majete Corner',
+            loadComponent: () => import('./pages/inventory/transfers').then((m) => m.InventoryTransfersPage),
+          },
+          { path: '', pathMatch: 'full', redirectTo: 'items' },
+        ],
+      },
+      {
         path: 'admin',
         canActivate: [roleGuard],
         data: { roles: [Role.Owner, Role.SuperAdmin] },

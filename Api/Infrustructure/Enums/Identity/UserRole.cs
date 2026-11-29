@@ -8,5 +8,6 @@ public enum UserRole
     Manager,
     Owner,
     Bartender,
-    SuperAdmin
+    SuperAdmin,
+    Storekeeper
 }

@@ -16,6 +16,9 @@ public static class Roles
     public const string Kitchen = "Kitchen";
     public const string Bartender = "Bartender";
 
+    /// <summary>Handles store room receiving, transfers and stock counts when inventory is enabled.</summary>
+    public const string Storekeeper = "Storekeeper";
+
     /// <summary>All roles that can access management-level operations.</summary>
     public const string ManagerOrAbove = $"{SuperAdmin},{Owner},{Manager}";
 
@@ -23,5 +26,5 @@ public static class Roles
     public const string FloorStaff = $"{SuperAdmin},{Owner},{Manager},{Waiter},{Cashier}";
 
     /// <summary>All authenticated roles.</summary>
-    public const string AllStaff = $"{SuperAdmin},{Owner},{Manager},{Cashier},{Waiter},{Kitchen},{Bartender}";
+    public const string AllStaff = $"{SuperAdmin},{Owner},{Manager},{Cashier},{Waiter},{Kitchen},{Bartender},{Storekeeper}";
 }

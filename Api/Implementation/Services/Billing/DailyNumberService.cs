@@ -9,6 +9,8 @@ public interface IDailyNumberService
 {
     Task<string> NextOrderNumberAsync(CancellationToken ct = default);
     Task<string> NextBillNumberAsync(CancellationToken ct = default);
+    Task<string> NextPurchaseNumberAsync(CancellationToken ct = default);
+    Task<string> NextTransferNumberAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -20,6 +22,8 @@ public class DailyNumberService : IDailyNumberService
 {
     private const string OrderKind = "ORDER";
     private const string BillKind = "BILL";
+    private const string PurchaseKind = "PURCHASE";
+    private const string TransferKind = "TRANSFER";
 
     private readonly RestaurantDbContext _db;
 
@@ -33,6 +37,12 @@ public class DailyNumberService : IDailyNumberService
 
     public Task<string> NextBillNumberAsync(CancellationToken ct = default)
         => NextAsync(BillKind, "B", ct);
+
+    public Task<string> NextPurchaseNumberAsync(CancellationToken ct = default)
+        => NextAsync(PurchaseKind, "P", ct);
+
+    public Task<string> NextTransferNumberAsync(CancellationToken ct = default)
+        => NextAsync(TransferKind, "T", ct);
 
     private async Task<string> NextAsync(string kind, string prefix, CancellationToken ct)
     {

@@ -336,6 +336,21 @@ export class Shell implements OnDestroy {
       ];
     }
 
+    if (role === Role.Storekeeper) {
+      return [
+        {
+          label: t('Inventory'),
+          items: [
+            { label: t('Items'), path: '/inventory/items', icon: 'bag' },
+            { label: t('Main Store'), path: '/inventory/main', icon: 'home' },
+            { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
+            { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
+            { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
+          ],
+        },
+      ];
+    }
+
     if (role === Role.Owner || role === Role.SuperAdmin) {
       return [
         {
@@ -361,6 +376,8 @@ export class Shell implements OnDestroy {
       { label: t('Audit Log'), path: '/manager/audit', icon: 'clock' },
       { label: t('Menu'), path: '/manager/menu', icon: 'utensils' },
     ];
+    if (this.store.settings().inventoryEnabled && this.store.can('inventory.view'))
+      items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag' });
     return [{ label: t('Workspace'), items }];
   });
 
@@ -368,7 +385,7 @@ export class Shell implements OnDestroy {
     const t = (key: string) => this.i18n.t(key);
     const issues = this.store.openIssues().length;
     const resets = this.resets.pendingCount();
-    return [
+    const sections: NavSection[] = [
       { label: t('Overview'), path: '/manager', icon: 'home' },
       {
         label: t('Operations'),
@@ -391,17 +408,52 @@ export class Shell implements OnDestroy {
         ],
       },
       { label: t('Reports'), path: '/manager/reports', icon: 'chart' },
-      {
-        label: t('Settings'),
-        path: '/admin/settings',
-        icon: 'settings',
-        tabs: [
-          { label: t('General'), path: '/admin/settings', icon: 'settings' },
-          { label: t('Password resets'), path: '/manager/password-resets', icon: 'lock', count: resets },
-          { label: t('Audit Log'), path: '/manager/audit', icon: 'clock' },
-        ],
-      },
     ];
+
+    if (this.store.settings().inventoryEnabled && this.store.can('inventory.view')) {
+      sections.push({
+        label: t('Inventory'),
+        path: '/inventory/items',
+        icon: 'bag',
+        tabs: [
+          { label: t('Items'), path: '/inventory/items', icon: 'bag' },
+          { label: t('Main Store'), path: '/inventory/main', icon: 'home' },
+          { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
+          { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
+          { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
+        ],
+      });
+    }
+
+    sections.push({
+      label: t('Settings'),
+      path: '/admin/settings',
+      icon: 'settings',
+      tabs: [
+        { label: t('General'), path: '/admin/settings', icon: 'settings' },
+        { label: t('Password resets'), path: '/manager/password-resets', icon: 'lock', count: resets },
+        { label: t('Audit Log'), path: '/manager/audit', icon: 'clock' },
+      ],
+    });
+
+    return sections;
+  });
+
+  protected readonly inventorySection = computed<NavSection | undefined>(() => {
+    if (!this.store.settings().inventoryEnabled || !this.store.can('inventory.view')) return undefined;
+    const t = (key: string) => this.i18n.t(key);
+    return {
+      label: t('Inventory'),
+      path: '/inventory/items',
+      icon: 'bag',
+      tabs: [
+        { label: t('Items'), path: '/inventory/items', icon: 'bag' },
+        { label: t('Main Store'), path: '/inventory/main', icon: 'home' },
+        { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
+        { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
+        { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
+      ],
+    };
   });
 
   private readonly currentUrl = toSignal(
@@ -414,6 +466,8 @@ export class Shell implements OnDestroy {
 
   protected readonly activeSection = computed<NavSection | undefined>(() => {
     const role = this.user()?.role;
+    const inventory = this.inventorySection();
+    if (inventory && this.currentUrl().startsWith('/inventory')) return inventory;
     if (role !== Role.Owner && role !== Role.SuperAdmin) return undefined;
     return this.ownerSections().find((section) => section.tabs?.some((tab) => this.matches(tab.path)));
   });
