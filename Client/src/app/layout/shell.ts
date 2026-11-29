@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { AuthService, ROLE_HOME } from '../core/auth.service';
 import { I18nService, locale, TranslatePipe } from '../core/i18n';
+import { InventoryPermissions } from '../core/inventory';
 import { initials, MyShift, Role, ROLE_LABEL } from '../core/models';
 import { NotificationService } from '../core/notification.service';
 import { PasswordResetService } from '../core/password-reset.service';
@@ -346,6 +347,7 @@ export class Shell implements OnDestroy {
             { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
             { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
             { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
+            { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
           ],
         },
       ];
@@ -376,7 +378,7 @@ export class Shell implements OnDestroy {
       { label: t('Audit Log'), path: '/manager/audit', icon: 'clock' },
       { label: t('Menu'), path: '/manager/menu', icon: 'utensils' },
     ];
-    if (this.store.settings().inventoryEnabled && this.store.can('inventory.view'))
+    if (this.store.settings().inventoryEnabled && this.store.can(InventoryPermissions.view))
       items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag' });
     return [{ label: t('Workspace'), items }];
   });
@@ -410,7 +412,7 @@ export class Shell implements OnDestroy {
       { label: t('Reports'), path: '/manager/reports', icon: 'chart' },
     ];
 
-    if (this.store.settings().inventoryEnabled && this.store.can('inventory.view')) {
+    if (this.store.settings().inventoryEnabled && this.store.can(InventoryPermissions.view)) {
       sections.push({
         label: t('Inventory'),
         path: '/inventory/items',
@@ -421,6 +423,7 @@ export class Shell implements OnDestroy {
           { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
           { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
           { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
+          { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
         ],
       });
     }
@@ -440,7 +443,7 @@ export class Shell implements OnDestroy {
   });
 
   protected readonly inventorySection = computed<NavSection | undefined>(() => {
-    if (!this.store.settings().inventoryEnabled || !this.store.can('inventory.view')) return undefined;
+    if (!this.store.settings().inventoryEnabled || !this.store.can(InventoryPermissions.view)) return undefined;
     const t = (key: string) => this.i18n.t(key);
     return {
       label: t('Inventory'),
@@ -452,6 +455,7 @@ export class Shell implements OnDestroy {
         { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
         { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
         { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
+        { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
       ],
     };
   });

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Orders;
 using RestaurantManagement.Implementation.Dtos.Stations;
 using RestaurantManagement.Implementation.Interfaces.Common;
+using RestaurantManagement.Implementation.Interfaces.Inventory;
 using RestaurantManagement.Implementation.Interfaces.Orders;
 using RestaurantManagement.Implementation.Interfaces.Stations;
 using RestaurantManagement.Infrustructure.Common.Constants;
@@ -21,15 +22,18 @@ public class StationService : IStationService
     private readonly RestaurantDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
     private readonly IOrderService _orderService;
+    private readonly IOrderInventoryService _inventory;
 
     public StationService(
         RestaurantDbContext dbContext,
         ICurrentUserService currentUserService,
-        IOrderService orderService)
+        IOrderService orderService,
+        IOrderInventoryService inventory)
     {
         _dbContext = dbContext;
         _currentUserService = currentUserService;
         _orderService = orderService;
+        _inventory = inventory;
     }
 
     public async Task<PagedResponse<StationQueueItemResponse>> GetQueueAsync(PreparationStation station, PagedRequest request, CancellationToken ct = default)
@@ -133,19 +137,31 @@ public class StationService : IStationService
             throw new ConflictException($"This order has no active {StationName(station)} items.");
 
         var now = DateTime.UtcNow;
+        List<OrderItem> startedItems;
 
-        if (request.Status.Equals("PREPARING", StringComparison.OrdinalIgnoreCase))
+        if (!Enum.TryParse<StationTicketAction>(request.Status, true, out var action))
+            throw new ValidationException("Status", $"Status must be {StationTicketAction.Preparing.ToString().ToUpperInvariant()} or {StationTicketAction.Ready.ToString().ToUpperInvariant()}.");
+
+        if (action == StationTicketAction.Preparing)
         {
             if (activeItems.All(i => i.ItemStatus != OrderItemStatus.Active))
                 throw new ConflictException($"All {StationName(station)} items on this order are already ready.");
 
-            foreach (var item in activeItems.Where(i => i.ItemStatus == OrderItemStatus.Active && i.PreparingAt is null))
+            startedItems = activeItems
+                .Where(i => i.ItemStatus == OrderItemStatus.Active && i.PreparingAt is null)
+                .ToList();
+
+            foreach (var item in startedItems)
                 item.PreparingAt = now;
         }
-        else if (request.Status.Equals("READY", StringComparison.OrdinalIgnoreCase))
+        else
         {
             // Bulk convenience: finish whatever is still cooking; already ready or
             // served lines are left untouched.
+            startedItems = activeItems
+                .Where(i => i.ItemStatus == OrderItemStatus.Active && i.PreparingAt is null)
+                .ToList();
+
             foreach (var item in activeItems.Where(i => i.ItemStatus == OrderItemStatus.Active))
             {
                 item.ItemStatus = OrderItemStatus.Prepared;
@@ -154,10 +170,10 @@ public class StationService : IStationService
                 item.UpdatedAt = now;
             }
         }
-        else
-        {
-            throw new ValidationException("Status", "Status must be PREPARING or READY.");
-        }
+
+        // Inventory owns recipe deduction; staging shares this unit of work so the
+        // ticket and its consumption commit (or fail) together.
+        await _inventory.StageConsumptionAsync(order, startedItems, ct);
 
         RecalculateOrderStatus(order, now);
 
@@ -193,23 +209,27 @@ public class StationService : IStationService
             throw new ConflictException("This item has already been served.");
 
         var now = DateTime.UtcNow;
+        var startedNow = item.PreparingAt is null;
 
-        if (request.Status.Equals("PREPARING", StringComparison.OrdinalIgnoreCase))
+        if (!Enum.TryParse<StationTicketAction>(request.Status, true, out var action))
+            throw new ValidationException("Status", $"Status must be {StationTicketAction.Preparing.ToString().ToUpperInvariant()} or {StationTicketAction.Ready.ToString().ToUpperInvariant()}.");
+
+        if (action == StationTicketAction.Preparing)
         {
             item.PreparingAt ??= now;
         }
-        else if (request.Status.Equals("READY", StringComparison.OrdinalIgnoreCase))
+        else
         {
             item.ItemStatus = OrderItemStatus.Prepared;
             item.PreparingAt ??= now;
             item.ReadyAt ??= now;
         }
-        else
-        {
-            throw new ValidationException("Status", "Status must be PREPARING or READY.");
-        }
 
         item.UpdatedAt = now;
+
+        if (startedNow)
+            await _inventory.StageConsumptionAsync(order, new[] { item }, ct);
+
         RecalculateOrderStatus(order, now);
         order.UpdatedAt = now;
 

@@ -68,6 +68,7 @@ public class RestaurantDbContext : DbContext
     public DbSet<PurchaseReceiptLine> PurchaseReceiptLines { get; set; }
     public DbSet<StockTransfer> StockTransfers { get; set; }
     public DbSet<StockTransferLine> StockTransferLines { get; set; }
+    public DbSet<MenuItemRecipeLine> MenuItemRecipeLines { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -108,6 +109,7 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<PurchaseReceiptLine>().ToTable("purchase_receipt_lines");
         modelBuilder.Entity<StockTransfer>().ToTable("stock_transfers");
         modelBuilder.Entity<StockTransferLine>().ToTable("stock_transfer_lines");
+        modelBuilder.Entity<MenuItemRecipeLine>().ToTable("menu_item_recipe_lines");
 
         modelBuilder.Entity<DailyNumberSequence>(entity =>
         {
@@ -222,6 +224,12 @@ public class RestaurantDbContext : DbContext
             entity.Property(t => t.Note).HasMaxLength(300);
             entity.HasIndex(t => new { t.ItemId, t.LocationId, t.CreatedAt });
             entity.HasIndex(t => new { t.ReferenceType, t.ReferenceId });
+            // One consumption movement per order line and ingredient; a retried
+            // preparation transition can never double-deduct.
+            entity.HasIndex(t => new { t.ReferenceType, t.ReferenceId, t.ItemId })
+                .IsUnique()
+                .HasFilter("[ReferenceType] = 'OrderItem'")
+                .HasDatabaseName("IX_stock_transactions_order_item_once");
             entity.HasOne(t => t.Item).WithMany()
                 .HasForeignKey(t => t.ItemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(t => t.Location).WithMany()
@@ -290,6 +298,18 @@ public class RestaurantDbContext : DbContext
                 .HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(l => l.Unit).WithMany()
                 .HasForeignKey(l => l.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MenuItemRecipeLine>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.QuantityInBase).HasPrecision(18, 3);
+            entity.HasIndex(l => l.MenuItemId);
+            entity.HasIndex(l => new { l.MenuItemId, l.InventoryItemId }).IsUnique();
+            entity.HasOne(l => l.MenuItem).WithMany()
+                .HasForeignKey(l => l.MenuItemId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(l => l.InventoryItem).WithMany()
+                .HasForeignKey(l => l.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<RestaurantTable>(entity =>

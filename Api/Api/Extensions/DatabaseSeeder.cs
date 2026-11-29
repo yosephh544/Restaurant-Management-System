@@ -245,8 +245,8 @@ public static class DatabaseSeeder
         if (!await db.InventoryLocations.AnyAsync(ct))
         {
             db.InventoryLocations.AddRange(
-                new InventoryLocation { Id = Guid.NewGuid(), Code = "MAIN", Name = "Main Store", SortOrder = 10, IsActive = true },
-                new InventoryLocation { Id = Guid.NewGuid(), Code = "KITCHEN", Name = "Kitchen", SortOrder = 20, IsActive = true });
+                new InventoryLocation { Id = Guid.NewGuid(), Code = InventoryLocationCode.Main.ToCode(), Name = "Main Store", SortOrder = 10, IsActive = true },
+                new InventoryLocation { Id = Guid.NewGuid(), Code = InventoryLocationCode.Kitchen.ToCode(), Name = "Kitchen", SortOrder = 20, IsActive = true });
         }
 
         if (!await db.InventoryCategories.AnyAsync(ct))

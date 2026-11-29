@@ -1,6 +1,12 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { locale, TranslatePipe, translate } from '../../core/i18n';
+import {
+  INVENTORY_PAGE_SIZE,
+  INVENTORY_SEARCH_DEBOUNCE_MS,
+  InventoryLocationCode,
+  InventoryPermissions,
+} from '../../core/inventory';
 import { money, TransferLineInput } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
@@ -36,22 +42,26 @@ interface TransferDraft {
             <input
               type="search"
               [placeholder]="'Search transfers' | t"
+              [attr.aria-label]="'Search transfers' | t"
               [ngModel]="search()"
               (ngModelChange)="onSearch($event)"
             />
           </div>
-          <select class="select" [(ngModel)]="fromFilter" (ngModelChange)="reload(1)">
+          <select class="select" [attr.aria-label]="'From location filter' | t" [(ngModel)]="fromFilter" (ngModelChange)="reload(1)">
             <option value="">{{ 'From any location' | t }}</option>
             @for (location of store.inventoryLocations(); track location.id) {
               <option [ngValue]="location.id">{{ location.name }}</option>
             }
           </select>
-          <select class="select" [(ngModel)]="toFilter" (ngModelChange)="reload(1)">
+          <select class="select" [attr.aria-label]="'To location filter' | t" [(ngModel)]="toFilter" (ngModelChange)="reload(1)">
             <option value="">{{ 'To any location' | t }}</option>
             @for (location of store.inventoryLocations(); track location.id) {
               <option [ngValue]="location.id">{{ location.name }}</option>
             }
           </select>
+          @if (hasFilters()) {
+            <button class="btn btn-ghost btn-sm" type="button" (click)="clearFilters()">{{ 'Clear filters' | t }}</button>
+          }
           @if (canTransfer()) {
             <button class="btn btn-primary" type="button" (click)="openNew()" [disabled]="!store.inventoryItems().length">
               <app-icon name="plus" /> {{ 'New transfer' | t }}
@@ -127,8 +137,16 @@ interface TransferDraft {
                 <tr>
                   <td colspan="7">
                     <div class="empty">
-                      <strong>{{ 'No transfers yet' | t }}</strong>
-                      <span>{{ 'Move stock from the main store to the kitchen when preparation needs it.' | t }}</span>
+                      @if (hasFilters()) {
+                        <strong>{{ 'No transfers match these filters' | t }}</strong>
+                        <span>{{ 'Adjust the search or the from and to locations.' | t }}</span>
+                        <button class="btn btn-secondary btn-sm" type="button" (click)="clearFilters()">
+                          {{ 'Clear filters' | t }}
+                        </button>
+                      } @else {
+                        <strong>{{ 'No transfers yet' | t }}</strong>
+                        <span>{{ 'Move stock from the main store to the kitchen when preparation needs it.' | t }}</span>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -156,17 +174,22 @@ interface TransferDraft {
     </div>
 
     @if (draftOpen()) {
-      <div class="modal-backdrop" (click)="draftOpen.set(false)">
-        <div class="modal" style="max-width: 860px" (click)="$event.stopPropagation()">
+      <div class="modal-backdrop" (click)="closeDraft()">
+        <div class="modal" style="max-width: 860px" role="dialog" aria-modal="true" aria-labelledby="transfer-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
-              <h3>{{ 'Move stock' | t }}</h3>
+              <h3 id="transfer-title">{{ 'Move stock' | t }}</h3>
               <p>{{ 'Both movements post together; the destination takes the source average cost.' | t }}</p>
             </div>
-            <button class="modal-close" type="button" (click)="draftOpen.set(false)"><app-icon name="x" /></button>
+            <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeDraft()">
+              <app-icon name="x" />
+            </button>
           </div>
           <div class="modal-body">
             <div class="stack">
+              @if (draftError()) {
+                <p class="error-text" role="alert">{{ draftError() }}</p>
+              }
               <div class="grid grid-2" style="gap: 12px">
                 <div class="field">
                   <label class="label" for="move-from">{{ 'From' | t }}</label>
@@ -223,7 +246,13 @@ interface TransferDraft {
                         </td>
                         <td class="t-right">{{ baseQuantity(line) }}</td>
                         <td class="t-right">
-                          <button class="btn btn-ghost btn-sm" type="button" [disabled]="draft.lines.length === 1" (click)="removeLine($index)">
+                          <button
+                            class="btn btn-ghost btn-sm"
+                            type="button"
+                            [attr.aria-label]="'Remove line' | t"
+                            [disabled]="draft.lines.length === 1"
+                            (click)="removeLine($index)"
+                          >
                             <app-icon name="trash" />
                           </button>
                         </td>
@@ -238,7 +267,7 @@ interface TransferDraft {
             </div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-ghost" type="button" (click)="draftOpen.set(false)">{{ 'Cancel' | t }}</button>
+            <button class="btn btn-ghost" type="button" (click)="closeDraft()">{{ 'Cancel' | t }}</button>
             <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="save()">
               <app-icon name="check" /> {{ saving() ? ('Saving…' | t) : ('Post transfer' | t) }}
             </button>
@@ -257,8 +286,9 @@ export class InventoryTransfersPage implements OnInit {
   protected readonly search = signal('');
   protected readonly expandedId = signal<string | null>(null);
   protected readonly draftOpen = signal(false);
+  protected readonly draftError = signal('');
   protected readonly saving = signal(false);
-  protected readonly canTransfer = computed(() => this.store.can('inventory.transfer'));
+  protected readonly canTransfer = computed(() => this.store.can(InventoryPermissions.transfer));
   protected fromFilter = '';
   protected toFilter = '';
   protected draft: TransferDraft = { fromLocationId: '', toLocationId: '', note: '', lines: [] };
@@ -272,6 +302,10 @@ export class InventoryTransfersPage implements OnInit {
     await this.reload(1);
   }
 
+  protected hasFilters(): boolean {
+    return !!this.search().trim() || !!this.fromFilter || !!this.toFilter;
+  }
+
   protected day(value: string): string {
     return new Date(value).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
   }
@@ -279,17 +313,24 @@ export class InventoryTransfersPage implements OnInit {
   protected onSearch(value: string): void {
     this.search.set(value);
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => void this.reload(1), 250);
+    this.searchTimer = setTimeout(() => void this.reload(1), INVENTORY_SEARCH_DEBOUNCE_MS);
   }
 
   protected toggle(id: string): void {
     this.expandedId.update((current) => (current === id ? null : id));
   }
 
+  protected clearFilters(): void {
+    this.search.set('');
+    this.fromFilter = '';
+    this.toFilter = '';
+    void this.reload(1);
+  }
+
   protected async reload(page: number): Promise<void> {
     await this.store.loadInventoryTransfers({
       page,
-      pageSize: 20,
+      pageSize: INVENTORY_PAGE_SIZE,
       search: this.search(),
       fromLocationId: this.fromFilter || undefined,
       toLocationId: this.toFilter || undefined,
@@ -298,15 +339,30 @@ export class InventoryTransfersPage implements OnInit {
   }
 
   protected openNew(): void {
-    const main = this.store.inventoryLocations().find((l) => l.code === 'MAIN') ?? this.store.inventoryLocations()[0];
-    const kitchen = this.store.inventoryLocations().find((l) => l.code === 'KITCHEN') ?? this.store.inventoryLocations()[1];
+    const main =
+      this.store.inventoryLocations().find((l) => l.code === InventoryLocationCode.Main) ??
+      this.store.inventoryLocations()[0];
+    const kitchen =
+      this.store.inventoryLocations().find((l) => l.code === InventoryLocationCode.Kitchen) ??
+      this.store.inventoryLocations()[1];
     this.draft = {
       fromLocationId: main?.id ?? '',
       toLocationId: kitchen?.id ?? '',
       note: '',
       lines: [this.blankLine()],
     };
+    this.draftError.set('');
     this.draftOpen.set(true);
+  }
+
+  protected closeDraft(): void {
+    this.draftOpen.set(false);
+    this.draftError.set('');
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.draftOpen()) this.closeDraft();
   }
 
   protected unitsFor(line: TransferDraftLine) {
@@ -334,27 +390,28 @@ export class InventoryTransfersPage implements OnInit {
 
   protected async save(): Promise<void> {
     if (!this.draft.fromLocationId || !this.draft.toLocationId) {
-      this.toast.show(translate('This inventory location is unavailable.'), 'error');
+      this.draftError.set(translate('This inventory location is unavailable.'));
       return;
     }
     if (this.draft.fromLocationId === this.draft.toLocationId) {
-      this.toast.show(translate('The destination must differ from the source location.'), 'error');
+      this.draftError.set(translate('The destination must differ from the source location.'));
       return;
     }
 
     const lines: TransferLineInput[] = [];
     for (const line of this.draft.lines) {
       if (!line.itemId || !line.unitId) {
-        this.toast.show(translate('Choose an item and a unit.'), 'error');
+        this.draftError.set(translate('Choose an item and a unit.'));
         return;
       }
       if (!(Number(line.quantity) > 0)) {
-        this.toast.show(translate('Enter a quantity greater than zero.'), 'error');
+        this.draftError.set(translate('Enter a quantity greater than zero.'));
         return;
       }
       lines.push({ itemId: line.itemId, unitId: line.unitId, quantity: Number(line.quantity) });
     }
 
+    this.draftError.set('');
     this.saving.set(true);
     const result = await this.store.createInventoryTransfer({
       fromLocationId: this.draft.fromLocationId,
@@ -365,11 +422,11 @@ export class InventoryTransfersPage implements OnInit {
     this.saving.set(false);
 
     if (!result.ok) {
-      this.toast.show(result.error, 'error');
+      this.draftError.set(result.error);
       return;
     }
 
-    this.draftOpen.set(false);
+    this.closeDraft();
     this.toast.show(translate('Transfer posted'));
     await this.reload(1);
   }

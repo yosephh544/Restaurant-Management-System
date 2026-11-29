@@ -391,7 +391,7 @@ public class InventoryCatalogService : IInventoryCatalogService
                 Type = StockTransactionType.OpeningBalance,
                 QuantityDelta = baseQuantity,
                 UnitCost = costPerBaseUnit,
-                ReferenceType = "OpeningStock",
+                ReferenceType = StockReferenceType.OpeningStock.ToString(),
                 Note = TrimOrNull(request.Note),
                 CreatedByUserId = _currentUserService.UserId,
                 CreatedAt = now

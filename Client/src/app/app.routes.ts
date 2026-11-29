@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, roleGuard } from './core/guards';
+import { InventoryLocationCode } from './core/inventory';
 import { Role, Station } from './core/models';
 import { Shell } from './layout/shell';
 import { Home } from './pages/home';
@@ -211,13 +212,13 @@ export const routes: Routes = [
           {
             path: 'main',
             title: 'Main store · Majete Corner',
-            data: { locationCode: 'MAIN' },
+            data: { locationCode: InventoryLocationCode.Main },
             loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
           },
           {
             path: 'kitchen',
             title: 'Kitchen store · Majete Corner',
-            data: { locationCode: 'KITCHEN' },
+            data: { locationCode: InventoryLocationCode.Kitchen },
             loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
           },
           {
@@ -229,6 +230,11 @@ export const routes: Routes = [
             path: 'transfers',
             title: 'Stock transfers · Majete Corner',
             loadComponent: () => import('./pages/inventory/transfers').then((m) => m.InventoryTransfersPage),
+          },
+          {
+            path: 'recipes',
+            title: 'Recipes · Majete Corner',
+            loadComponent: () => import('./pages/inventory/recipes').then((m) => m.InventoryRecipesPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'items' },
         ],

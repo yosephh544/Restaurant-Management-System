@@ -16,11 +16,16 @@ public class InventoryController : ApiControllerBase
 {
     private readonly IInventoryCatalogService _catalog;
     private readonly IInventoryStockService _stock;
+    private readonly IInventoryRecipeService _recipes;
 
-    public InventoryController(IInventoryCatalogService catalog, IInventoryStockService stock)
+    public InventoryController(
+        IInventoryCatalogService catalog,
+        IInventoryStockService stock,
+        IInventoryRecipeService recipes)
     {
         _catalog = catalog;
         _stock = stock;
+        _recipes = recipes;
     }
 
     [HttpGet("categories")]
@@ -102,4 +107,19 @@ public class InventoryController : ApiControllerBase
     [Permission(Permissions.InventoryTransfer)]
     public async Task<IActionResult> CreateTransfer([FromBody] CreateTransferRequest request, CancellationToken ct)
         => CreatedResponse(await _stock.CreateTransferAsync(request, ct), "Stock transfer posted successfully.");
+
+    [HttpGet("recipes")]
+    [Permission(Permissions.InventoryView)]
+    public async Task<IActionResult> GetRecipes([FromQuery] RecipesQuery query, CancellationToken ct)
+        => OkResponse(await _recipes.GetRecipesAsync(query, ct));
+
+    [HttpGet("recipes/{menuItemId:guid}")]
+    [Permission(Permissions.InventoryView)]
+    public async Task<IActionResult> GetRecipe(Guid menuItemId, CancellationToken ct)
+        => OkResponse(await _recipes.GetRecipeAsync(menuItemId, ct));
+
+    [HttpPut("recipes/{menuItemId:guid}")]
+    [Permission(Permissions.InventoryRecipesManage)]
+    public async Task<IActionResult> SaveRecipe(Guid menuItemId, [FromBody] SaveRecipeRequest request, CancellationToken ct)
+        => OkResponse(await _recipes.SaveRecipeAsync(menuItemId, request, ct), "Recipe saved successfully.");
 }

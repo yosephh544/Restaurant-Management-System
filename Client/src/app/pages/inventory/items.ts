@@ -1,6 +1,7 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, translate } from '../../core/i18n';
+import { DEFAULT_BASE_UNIT_CODE, InventoryPermissions } from '../../core/inventory';
 import {
   INVENTORY_UNIT_KIND_LABEL,
   InventoryCategory,
@@ -87,15 +88,28 @@ interface CategoryDraft {
       <div class="card">
         <div class="card-head" style="flex-wrap: wrap">
           <div class="chip-row">
-            <button class="chip" type="button" [class.active]="categoryFilter() === 'all'" (click)="categoryFilter.set('all')">
+            <button
+              class="chip"
+              type="button"
+              [class.active]="categoryFilter() === 'all'"
+              [attr.aria-pressed]="categoryFilter() === 'all'"
+              (click)="categoryFilter.set('all')"
+            >
               {{ 'All' | t }}
             </button>
             @for (category of store.inventoryCategories(); track category.id) {
-              <button class="chip" type="button" [class.active]="categoryFilter() === category.id" (click)="categoryFilter.set(category.id)">
+              <button
+                class="chip"
+                type="button"
+                [class.active]="categoryFilter() === category.id"
+                [attr.aria-pressed]="categoryFilter() === category.id"
+                (click)="categoryFilter.set(category.id)"
+              >
                 {{ category.name }}
               </button>
             }
           </div>
+          <span class="tiny muted">{{ 'Items shown' | t }}: {{ filtered().length }}</span>
           <span class="tiny muted">{{ 'Base unit is the smallest unit stock is kept in.' | t }}</span>
         </div>
 
@@ -146,8 +160,16 @@ interface CategoryDraft {
                 <tr>
                   <td colspan="8">
                     <div class="empty">
-                      <strong>{{ 'No items yet' | t }}</strong>
-                      <span>{{ 'Create categories and units, then add the items the store buys.' | t }}</span>
+                      @if (query().trim() || categoryFilter() !== 'all') {
+                        <strong>{{ 'No items match these filters' | t }}</strong>
+                        <span>{{ 'Adjust the search or pick another category.' | t }}</span>
+                        <button class="btn btn-secondary btn-sm" type="button" (click)="clearFilters()">
+                          {{ 'Clear filters' | t }}
+                        </button>
+                      } @else {
+                        <strong>{{ 'No items yet' | t }}</strong>
+                        <span>{{ 'Create categories and units, then add the items the store buys.' | t }}</span>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -159,17 +181,22 @@ interface CategoryDraft {
     </div>
 
     @if (categoryOpen()) {
-      <div class="modal-backdrop" (click)="categoryOpen.set(false)">
-        <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-backdrop" (click)="closeCategory()">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="category-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
-              <h3>{{ categoryDraft.id ? ('Edit category' | t) : ('New category' | t) }}</h3>
+              <h3 id="category-title">{{ categoryDraft.id ? ('Edit category' | t) : ('New category' | t) }}</h3>
               <p>{{ 'Categories keep counts and stock reports readable.' | t }}</p>
             </div>
-            <button class="modal-close" type="button" (click)="categoryOpen.set(false)"><app-icon name="x" /></button>
+            <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeCategory()">
+              <app-icon name="x" />
+            </button>
           </div>
           <div class="modal-body">
             <div class="stack">
+              @if (categoryError()) {
+                <p class="error-text" role="alert">{{ categoryError() }}</p>
+              }
               <div class="field">
                 <label class="label" for="cat-name">{{ 'Name' | t }}</label>
                 <input id="cat-name" class="input" [(ngModel)]="categoryDraft.name" />
@@ -200,7 +227,7 @@ interface CategoryDraft {
             </div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-ghost" type="button" (click)="categoryOpen.set(false)">{{ 'Cancel' | t }}</button>
+            <button class="btn btn-ghost" type="button" (click)="closeCategory()">{{ 'Cancel' | t }}</button>
             <button class="btn btn-primary" type="button" [disabled]="categoryBusy()" (click)="saveCategory()">
               <app-icon name="check" /> {{ categoryBusy() ? ('Saving…' | t) : ('Save category' | t) }}
             </button>
@@ -210,16 +237,21 @@ interface CategoryDraft {
     }
 
     @if (itemOpen()) {
-      <div class="modal-backdrop" (click)="itemOpen.set(false)">
-        <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-backdrop" (click)="closeItem()">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="item-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
-              <h3>{{ itemDraft.id ? ('Edit item' | t) : ('New inventory item' | t) }}</h3>
+              <h3 id="item-title">{{ itemDraft.id ? ('Edit item' | t) : ('New inventory item' | t) }}</h3>
               <p>{{ 'Stock is kept in the base unit; larger packages convert with a factor.' | t }}</p>
             </div>
-            <button class="modal-close" type="button" (click)="itemOpen.set(false)"><app-icon name="x" /></button>
+            <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeItem()">
+              <app-icon name="x" />
+            </button>
           </div>
           <div class="modal-body">
+            @if (itemError()) {
+              <p class="error-text" role="alert" style="margin-bottom: 10px">{{ itemError() }}</p>
+            }
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label" for="inv-name">{{ 'Name' | t }}</label>
@@ -328,7 +360,7 @@ interface CategoryDraft {
             </div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-ghost" type="button" (click)="itemOpen.set(false)">{{ 'Cancel' | t }}</button>
+            <button class="btn btn-ghost" type="button" (click)="closeItem()">{{ 'Cancel' | t }}</button>
             <button class="btn btn-primary" type="button" [disabled]="itemBusy()" (click)="saveItem()">
               <app-icon name="check" /> {{ itemBusy() ? ('Saving…' | t) : ('Save item' | t) }}
             </button>
@@ -348,12 +380,35 @@ export class InventoryItemsPage implements OnInit {
   protected readonly itemOpen = signal(false);
   protected readonly categoryBusy = signal(false);
   protected readonly itemBusy = signal(false);
+  protected readonly categoryError = signal('');
+  protected readonly itemError = signal('');
 
   protected categoryDraft: CategoryDraft = this.blankCategory();
   protected itemDraft: ItemDraft = this.blankItem();
 
-  protected readonly canManage = computed(() => this.store.can('inventory.items.manage'));
+  protected readonly canManage = computed(() => this.store.can(InventoryPermissions.itemsManage));
   protected readonly activeCount = computed(() => this.store.inventoryItems().filter((i) => i.isActive).length);
+
+  protected clearFilters(): void {
+    this.query.set('');
+    this.categoryFilter.set('all');
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.categoryOpen()) this.closeCategory();
+    else if (this.itemOpen()) this.closeItem();
+  }
+
+  protected closeCategory(): void {
+    this.categoryOpen.set(false);
+    this.categoryError.set('');
+  }
+
+  protected closeItem(): void {
+    this.itemOpen.set(false);
+    this.itemError.set('');
+  }
 
   protected sameKindUnits(): InventoryUnit[] {
     const base = this.store.inventoryUnits().find((u) => u.id === this.itemDraft.baseUnitId);
@@ -394,15 +449,17 @@ export class InventoryItemsPage implements OnInit {
           isActive: category.isActive,
         }
       : this.blankCategory();
+    this.categoryError.set('');
     this.categoryOpen.set(true);
   }
 
   protected async saveCategory(): Promise<void> {
     if (!this.categoryDraft.name.trim()) {
-      this.toast.show(translate('Give the category a name.'), 'error');
+      this.categoryError.set(translate('Give the category a name.'));
       return;
     }
 
+    this.categoryError.set('');
     this.categoryBusy.set(true);
     const result = await this.store.saveInventoryCategory({
       name: this.categoryDraft.name.trim(),
@@ -414,11 +471,11 @@ export class InventoryItemsPage implements OnInit {
     this.categoryBusy.set(false);
 
     if (!result.ok) {
-      this.toast.show(result.error, 'error');
+      this.categoryError.set(result.error);
       return;
     }
 
-    this.categoryOpen.set(false);
+    this.closeCategory();
     this.toast.show(translate(this.categoryDraft.id ? 'Category updated' : 'Category added'));
   }
 
@@ -445,6 +502,7 @@ export class InventoryItemsPage implements OnInit {
       this.itemDraft = this.blankItem();
       this.onBaseUnitChange();
     }
+    this.itemError.set('');
     this.itemOpen.set(true);
   }
 
@@ -484,23 +542,23 @@ export class InventoryItemsPage implements OnInit {
   protected async saveItem(): Promise<void> {
     const draft = this.itemDraft;
     if (!draft.name.trim()) {
-      this.toast.show(translate('Give the item a name.'), 'error');
+      this.itemError.set(translate('Give the item a name.'));
       return;
     }
     if (!draft.categoryId || !draft.baseUnitId) {
-      this.toast.show(translate('Choose a category and a base unit.'), 'error');
+      this.itemError.set(translate('Choose a category and a base unit.'));
       return;
     }
 
-    const baseUnit = this.store.inventoryUnits().find((u) => u.id === draft.baseUnitId);
-    const units = Object.entries(draft.units).map(([unitId, entry]) => {
-      const factor = unitId === draft.baseUnitId ? 1 : Number(entry.factor);
-      if (!baseUnit || !(factor > 0)) throw new Error(translate('Every selected unit needs a conversion factor above zero.'));
-      return { unitId, factorToBase: factor, isDefaultPurchase: entry.isDefault };
-    });
-
     let input: InventoryItemInput;
     try {
+      const baseUnit = this.store.inventoryUnits().find((u) => u.id === draft.baseUnitId);
+      const units = Object.entries(draft.units).map(([unitId, entry]) => {
+        const factor = unitId === draft.baseUnitId ? 1 : Number(entry.factor);
+        if (!baseUnit || !(factor > 0)) throw new Error(translate('Every selected unit needs a conversion factor above zero.'));
+        return { unitId, factorToBase: factor, isDefaultPurchase: entry.isDefault };
+      });
+
       input = {
         name: draft.name.trim(),
         nameAm: draft.nameAm.trim() || null,
@@ -513,20 +571,21 @@ export class InventoryItemsPage implements OnInit {
         units,
       };
     } catch (error) {
-      this.toast.show((error as Error).message, 'error');
+      this.itemError.set((error as Error).message);
       return;
     }
 
+    this.itemError.set('');
     this.itemBusy.set(true);
     const result = await this.store.saveInventoryItem(input, draft.id);
     this.itemBusy.set(false);
 
     if (!result.ok) {
-      this.toast.show(result.error, 'error');
+      this.itemError.set(result.error);
       return;
     }
 
-    this.itemOpen.set(false);
+    this.closeItem();
     this.toast.show(translate(draft.id ? 'Item updated' : 'Item added'));
   }
 
@@ -536,7 +595,7 @@ export class InventoryItemsPage implements OnInit {
 
   private blankItem(): ItemDraft {
     const category = this.store.inventoryCategories().find((c) => c.isActive) ?? this.store.inventoryCategories()[0];
-    const unit = this.store.inventoryUnits().find((u) => u.code === 'KG') ?? this.store.inventoryUnits()[0];
+    const unit = this.store.inventoryUnits().find((u) => u.code === DEFAULT_BASE_UNIT_CODE) ?? this.store.inventoryUnits()[0];
     return {
       name: '',
       nameAm: '',

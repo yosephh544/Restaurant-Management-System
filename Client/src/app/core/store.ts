@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiService, PaginationMeta } from './api.service';
 import { translate } from './i18n';
+import { INVENTORY_PAGE_SIZE } from './inventory';
 import {
   AuditEvent,
   Bill,
@@ -23,6 +24,7 @@ import {
   OpeningStockInput,
   PurchaseReceipt,
   RecordPurchaseInput,
+  SaveRecipeInput,
   StockTransfer,
   KitchenTicket,
   KitchenTurnaround,
@@ -31,6 +33,7 @@ import {
   MenuItem,
   MenuItemAlcoholType,
   MenuItemFastingType,
+  MenuItemRecipe,
   MyShift,
   Order,
   OrderLine,
@@ -435,6 +438,7 @@ export class Store {
   readonly inventoryPurchaseMeta = signal<PaginationMeta | null>(null);
   readonly inventoryTransfers = signal<StockTransfer[]>([]);
   readonly inventoryTransferMeta = signal<PaginationMeta | null>(null);
+  readonly inventoryRecipes = signal<MenuItemRecipe[]>([]);
   readonly reports = signal<Reports>({
     summary: null,
     waiters: [],
@@ -609,7 +613,7 @@ export class Store {
     await this.guard(async () => {
       const result = await this.api.getPaged<PurchaseReceipt>('/inventory/purchases', {
         page: options.page ?? 1,
-        pageSize: options.pageSize ?? 20,
+        pageSize: options.pageSize ?? INVENTORY_PAGE_SIZE,
         search: options.search?.trim() || undefined,
         locationId: options.locationId,
         from: options.from,
@@ -641,7 +645,7 @@ export class Store {
     await this.guard(async () => {
       const result = await this.api.getPaged<StockTransfer>('/inventory/transfers', {
         page: options.page ?? 1,
-        pageSize: options.pageSize ?? 20,
+        pageSize: options.pageSize ?? INVENTORY_PAGE_SIZE,
         search: options.search?.trim() || undefined,
         fromLocationId: options.fromLocationId,
         toLocationId: options.toLocationId,
@@ -660,14 +664,33 @@ export class Store {
     });
   }
 
+  async loadInventoryRecipes(options: { search?: string; linkedOnly?: boolean } = {}): Promise<void> {
+    await this.guard(async () => {
+      const result = await this.api.get<MenuItemRecipe[]>('/inventory/recipes', {
+        search: options.search?.trim() || undefined,
+        linkedOnly: options.linkedOnly || undefined,
+      });
+      this.inventoryRecipes.set(result);
+    });
+  }
+
+  async saveInventoryRecipe(menuItemId: string, input: SaveRecipeInput): Promise<Result> {
+    return await this.guard(async () => {
+      const saved = await this.api.put<MenuItemRecipe>(`/inventory/recipes/${menuItemId}`, input);
+      this.inventoryRecipes.update((list) =>
+        list.map((row) => (row.menuItemId === saved.menuItemId ? saved : row)),
+      );
+    });
+  }
+
   private async refreshInventoryPurchases(): Promise<void> {
-    const result = await this.api.getPaged<PurchaseReceipt>('/inventory/purchases', { page: 1, pageSize: 20 });
+    const result = await this.api.getPaged<PurchaseReceipt>('/inventory/purchases', { page: 1, pageSize: INVENTORY_PAGE_SIZE });
     this.inventoryPurchases.set(result.data);
     this.inventoryPurchaseMeta.set(result.pagination);
   }
 
   private async refreshInventoryTransfers(): Promise<void> {
-    const result = await this.api.getPaged<StockTransfer>('/inventory/transfers', { page: 1, pageSize: 20 });
+    const result = await this.api.getPaged<StockTransfer>('/inventory/transfers', { page: 1, pageSize: INVENTORY_PAGE_SIZE });
     this.inventoryTransfers.set(result.data);
     this.inventoryTransferMeta.set(result.pagination);
   }
@@ -1543,6 +1566,7 @@ export class Store {
     this.inventoryPurchaseMeta.set(null);
     this.inventoryTransfers.set([]);
     this.inventoryTransferMeta.set(null);
+    this.inventoryRecipes.set([]);
     this.scheduleRange = null;
     this.reports.set({
       summary: null,

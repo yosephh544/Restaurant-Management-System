@@ -186,6 +186,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISettingsService, SettingsService>();
         services.AddScoped<IInventoryCatalogService, InventoryCatalogService>();
         services.AddScoped<IInventoryStockService, InventoryStockService>();
+        services.AddScoped<IInventoryRecipeService, InventoryRecipeService>();
+        services.AddScoped<IOrderInventoryService, InventoryConsumptionService>();
         services.AddScoped<IIssueService, IssueService>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IShiftService, ShiftService>();

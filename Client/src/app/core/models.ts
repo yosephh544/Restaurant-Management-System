@@ -1042,6 +1042,38 @@ export interface StockTransfer {
   lines: TransferLine[];
 }
 
+export interface RecipeLine {
+  inventoryItemId: string;
+  itemName: string;
+  itemNameAm?: string | null;
+  sku?: string | null;
+  baseUnitCode: string;
+  quantityInBase: number;
+  unitCost: number;
+  lineCost: number;
+}
+
+export interface MenuItemRecipe {
+  menuItemId: string;
+  menuItemName: string;
+  menuItemNameAm?: string | null;
+  categoryName: string;
+  menuItemPrice: number;
+  hasRecipe: boolean;
+  lineCount: number;
+  estimatedCost: number;
+  lines: RecipeLine[];
+}
+
+export interface RecipeLineInput {
+  inventoryItemId: string;
+  quantityInBase: number;
+}
+
+export interface SaveRecipeInput {
+  lines: RecipeLineInput[];
+}
+
 export const INVENTORY_UNIT_KIND_LABEL: Record<InventoryUnitKind, string> = {
   WEIGHT: 'Weight',
   VOLUME: 'Volume',

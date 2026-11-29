@@ -3,6 +3,7 @@ using RestaurantManagement.Implementation.Dtos.Orders;
 using RestaurantManagement.Implementation.Dtos.Stations;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Services.Billing;
+using RestaurantManagement.Implementation.Services.Inventory;
 using RestaurantManagement.Implementation.Services.Orders;
 using RestaurantManagement.Implementation.Services.Stations;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
@@ -82,7 +83,7 @@ public sealed class OrderAdditionsTests
             Db.ChangeTracker.Clear();
             var actor = new Actor(WaiterId);
             Orders = new OrderService(Db, actor, new Numbers());
-            Station = new StationService(Db, actor, Orders);
+            Station = new StationService(Db, actor, Orders, new InventoryConsumptionService(Db, actor));
         }
 
         public AddOrderItemsRequest Request() => new()

@@ -1089,6 +1089,40 @@ namespace RestaurantManagement.Api.Migrations
                     b.ToTable("inventory_setting_audits", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.MenuItemRecipeLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InventoryItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("QuantityInBase")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InventoryItemId");
+
+                    b.HasIndex("MenuItemId");
+
+                    b.HasIndex("MenuItemId", "InventoryItemId")
+                        .IsUnique();
+
+                    b.ToTable("menu_item_recipe_lines", (string)null);
+                });
+
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.PurchaseReceipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1231,6 +1265,11 @@ namespace RestaurantManagement.Api.Migrations
                     b.HasIndex("ReferenceType", "ReferenceId");
 
                     b.HasIndex("ItemId", "LocationId", "CreatedAt");
+
+                    b.HasIndex("ReferenceType", "ReferenceId", "ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_stock_transactions_order_item_once")
+                        .HasFilter("[ReferenceType] = 'OrderItem'");
 
                     b.ToTable("stock_transactions", (string)null);
                 });
@@ -2015,6 +2054,25 @@ namespace RestaurantManagement.Api.Migrations
                     b.Navigation("Item");
 
                     b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.MenuItemRecipeLine", b =>
+                {
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Inventory.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Menu.MenuItem", "MenuItem")
+                        .WithMany()
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("InventoryItem");
+
+                    b.Navigation("MenuItem");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.PurchaseReceipt", b =>

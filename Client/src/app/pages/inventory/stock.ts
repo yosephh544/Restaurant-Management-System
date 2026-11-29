@@ -1,9 +1,16 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, translate } from '../../core/i18n';
+import {
+  INVENTORY_SEARCH_DEBOUNCE_MS,
+  InventoryLocationCode,
+  InventoryPermissions,
+  inventoryLocationLabel,
+} from '../../core/inventory';
 import { money } from '../../core/models';
-import { Store } from '../../core/store';import { ToastService } from '../../core/toast.service';
+import { Store } from '../../core/store';
+import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
 interface OpeningDraft {
@@ -31,16 +38,32 @@ interface OpeningDraft {
             <input
               type="search"
               [placeholder]="'Search stock' | t"
+              [attr.aria-label]="'Search stock' | t"
               [ngModel]="search()"
               (ngModelChange)="onSearch($event)"
             />
           </div>
-          <button class="chip" type="button" [class.active]="lowOnly()" (click)="toggleLowOnly()">
+          <button
+            class="chip"
+            type="button"
+            [class.active]="lowOnly()"
+            [attr.aria-pressed]="lowOnly()"
+            (click)="toggleLowOnly()"
+          >
             <app-icon name="alert" /> {{ 'Low stock' | t }}
           </button>
-          <button class="chip" type="button" [class.active]="hideZero()" (click)="toggleHideZero()">
+          <button
+            class="chip"
+            type="button"
+            [class.active]="hideZero()"
+            [attr.aria-pressed]="hideZero()"
+            (click)="toggleHideZero()"
+          >
             {{ 'Hide zero' | t }}
           </button>
+          @if (hasFilters()) {
+            <button class="btn btn-ghost btn-sm" type="button" (click)="clearFilters()">{{ 'Clear filters' | t }}</button>
+          }
           @if (canAdjust()) {
             <button class="btn btn-primary" type="button" (click)="openOpening()" [disabled]="!store.inventoryItems().length">
               <app-icon name="plus" /> {{ 'Opening stock' | t }}
@@ -68,6 +91,12 @@ interface OpeningDraft {
       </div>
 
       <div class="card">
+        <div class="card-head" style="justify-content: space-between">
+          <span class="tiny muted">{{ 'Items shown' | t }}: {{ stock().length }}</span>
+          @if (hasFilters()) {
+            <span class="tiny muted">{{ 'Filtered' | t }}</span>
+          }
+        </div>
         <div class="table-wrap">
           <table class="table">
             <thead>
@@ -113,8 +142,16 @@ interface OpeningDraft {
                 <tr>
                   <td colspan="8">
                     <div class="empty">
-                      <strong>{{ 'Nothing here yet' | t }}</strong>
-                      <span>{{ 'Post opening stock or add items to the catalogue first.' | t }}</span>
+                      @if (hasFilters()) {
+                        <strong>{{ 'No stock matches these filters' | t }}</strong>
+                        <span>{{ 'Adjust the search, low stock or zero quantity filters.' | t }}</span>
+                        <button class="btn btn-secondary btn-sm" type="button" (click)="clearFilters()">
+                          {{ 'Clear filters' | t }}
+                        </button>
+                      } @else {
+                        <strong>{{ 'Nothing here yet' | t }}</strong>
+                        <span>{{ 'Post opening stock or add items to the catalogue first.' | t }}</span>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -126,17 +163,22 @@ interface OpeningDraft {
     </div>
 
     @if (openingOpen()) {
-      <div class="modal-backdrop" (click)="openingOpen.set(false)">
-        <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-backdrop" (click)="closeOpening()">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="opening-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
-              <h3>{{ 'Post opening stock' | t }}</h3>
+              <h3 id="opening-title">{{ 'Post opening stock' | t }}</h3>
               <p>{{ 'Starting quantities are recorded once and stay in the movement history.' | t }}</p>
             </div>
-            <button class="modal-close" type="button" (click)="openingOpen.set(false)"><app-icon name="x" /></button>
+            <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeOpening()">
+              <app-icon name="x" />
+            </button>
           </div>
           <div class="modal-body">
             <div class="stack">
+              @if (openingError()) {
+                <p class="error-text" role="alert">{{ openingError() }}</p>
+              }
               <div class="field">
                 <label class="label" for="open-item">{{ 'Item' | t }}</label>
                 <select id="open-item" class="select" [(ngModel)]="openingDraft.itemId" (ngModelChange)="onOpeningItemChange()">
@@ -174,7 +216,7 @@ interface OpeningDraft {
             </div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-ghost" type="button" (click)="openingOpen.set(false)">{{ 'Cancel' | t }}</button>
+            <button class="btn btn-ghost" type="button" (click)="closeOpening()">{{ 'Cancel' | t }}</button>
             <button class="btn btn-primary" type="button" [disabled]="openingBusy()" (click)="saveOpening()">
               <app-icon name="check" /> {{ openingBusy() ? ('Posting…' | t) : ('Post stock' | t) }}
             </button>
@@ -189,12 +231,13 @@ export class InventoryStockPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
 
-  protected readonly locationCode = signal('MAIN');
+  protected readonly locationCode = signal<InventoryLocationCode>(InventoryLocationCode.Main);
   protected readonly search = signal('');
   protected readonly lowOnly = signal(false);
   protected readonly hideZero = signal(false);
   protected readonly openingOpen = signal(false);
   protected readonly openingBusy = signal(false);
+  protected readonly openingError = signal('');
   protected openingDraft: OpeningDraft = { itemId: '', unitId: '', quantity: null, unitCost: null, note: '' };
 
   protected readonly stock = this.store.inventoryStock;
@@ -202,16 +245,14 @@ export class InventoryStockPage implements OnInit {
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly locationLabel = computed(() => {
-    const code = this.locationCode();
-    const location = this.store.inventoryLocations().find((l) => l.code === code);
-    if (location) return location.name;
-    return code === 'KITCHEN' ? 'Kitchen store' : 'Main store';
-  });
+  protected readonly locationLabel = computed(() =>
+    inventoryLocationLabel(this.locationCode(), this.store.inventoryLocations()),
+  );
 
+  protected readonly hasFilters = computed(() => !!this.search().trim() || this.lowOnly() || this.hideZero());
   protected readonly lowCount = computed(() => this.stock().filter((row) => row.isLow && row.isActive).length);
   protected readonly totalValue = computed(() => this.stock().reduce((sum, row) => sum + row.stockValue, 0));
-  protected readonly canAdjust = computed(() => this.store.can('inventory.adjust'));
+  protected readonly canAdjust = computed(() => this.store.can(InventoryPermissions.adjust));
 
   protected openingUnits() {
     const item = this.store.inventoryItems().find((i) => i.id === this.openingDraft.itemId);
@@ -219,7 +260,7 @@ export class InventoryStockPage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    const code = (this.route.snapshot.data['locationCode'] as string | undefined) ?? 'MAIN';
+    const code = (this.route.snapshot.data['locationCode'] as InventoryLocationCode | undefined) ?? InventoryLocationCode.Main;
     this.locationCode.set(code);
     await this.store.loadInventoryCatalogue();
     await this.reload();
@@ -228,7 +269,7 @@ export class InventoryStockPage implements OnInit {
   protected onSearch(value: string): void {
     this.search.set(value);
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => void this.reload(), 250);
+    this.searchTimer = setTimeout(() => void this.reload(), INVENTORY_SEARCH_DEBOUNCE_MS);
   }
 
   protected toggleLowOnly(): void {
@@ -241,6 +282,13 @@ export class InventoryStockPage implements OnInit {
     void this.reload();
   }
 
+  protected clearFilters(): void {
+    this.search.set('');
+    this.lowOnly.set(false);
+    this.hideZero.set(false);
+    void this.reload();
+  }
+
   protected openOpening(): void {
     const item = this.store.inventoryItems().find((i) => i.isActive) ?? this.store.inventoryItems()[0];
     this.openingDraft = {
@@ -250,7 +298,18 @@ export class InventoryStockPage implements OnInit {
       unitCost: null,
       note: '',
     };
+    this.openingError.set('');
     this.openingOpen.set(true);
+  }
+
+  protected closeOpening(): void {
+    this.openingOpen.set(false);
+    this.openingError.set('');
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.openingOpen()) this.closeOpening();
   }
 
   protected openingValue(): number {
@@ -270,22 +329,23 @@ export class InventoryStockPage implements OnInit {
     const unitCost = Number(draft.unitCost);
 
     if (!location) {
-      this.toast.show(translate('This inventory location is unavailable.'), 'error');
+      this.openingError.set(translate('This inventory location is unavailable.'));
       return;
     }
     if (!draft.itemId || !draft.unitId) {
-      this.toast.show(translate('Choose an item and a unit.'), 'error');
+      this.openingError.set(translate('Choose an item and a unit.'));
       return;
     }
     if (!(quantity > 0)) {
-      this.toast.show(translate('Enter a quantity greater than zero.'), 'error');
+      this.openingError.set(translate('Enter a quantity greater than zero.'));
       return;
     }
     if (!(unitCost >= 0) || draft.unitCost === null) {
-      this.toast.show(translate('Enter the cost per unit.'), 'error');
+      this.openingError.set(translate('Enter the cost per unit.'));
       return;
     }
 
+    this.openingError.set('');
     this.openingBusy.set(true);
     const result = await this.store.postOpeningStock({
       itemId: draft.itemId,
@@ -298,11 +358,11 @@ export class InventoryStockPage implements OnInit {
     this.openingBusy.set(false);
 
     if (!result.ok) {
-      this.toast.show(result.error, 'error');
+      this.openingError.set(result.error);
       return;
     }
 
-    this.openingOpen.set(false);
+    this.closeOpening();
     this.toast.show(translate('Opening stock posted'));
     await this.reload();
   }

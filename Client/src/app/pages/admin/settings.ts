@@ -11,6 +11,7 @@ import {
 } from '../../core/models';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { InventoryPermissions } from '../../core/inventory';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog';
@@ -95,72 +96,74 @@ import { Icon } from '../../shared/icon';
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <div class="card-title">{{ 'Inventory' | t }}</div>
-                <div class="card-sub">{{ 'Optional stock, purchasing and recipe tracking' | t }}</div>
+          @if (isSuperAdmin()) {
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">{{ 'Inventory' | t }}</div>
+                  <div class="card-sub">{{ 'Optional stock, purchasing and recipe tracking' | t }}</div>
+                </div>
+                <div class="head-actions">
+                  <span class="pill no-dot">
+                    <app-icon name="shield" /> {{ 'Super admin' | t }}
+                  </span>
+                  <span [class]="'pill no-dot ' + (form.inventoryEnabled ? 'pill-green' : 'pill-grey')">
+                    {{ (form.inventoryEnabled ? 'Enabled' : 'Disabled') | t }}
+                  </span>
+                </div>
               </div>
-              <span [class]="'pill no-dot ' + (form.inventoryEnabled ? 'pill-green' : 'pill-grey')">
-                {{ (form.inventoryEnabled ? 'Enabled' : 'Disabled') | t }}
-              </span>
-            </div>
-            <div class="card-pad stack">
-              <div class="between">
-                <span>
-                  <strong class="small">{{ 'Inventory module' | t }}</strong>
-                  <span class="hint" style="display: block">{{ 'Shows inventory menus and stock tracking. Off leaves the rest of the system unchanged.' | t }}</span>
-                </span>
-                <button
-                  class="switch"
-                  type="button"
-                  [class.on]="form.inventoryEnabled"
-                  [disabled]="!canManageInventory()"
-                  (click)="form.inventoryEnabled = !form.inventoryEnabled"
-                ><span></span></button>
-              </div>
+              <div class="card-pad stack">
+                <div class="between">
+                  <span>
+                    <strong class="small">{{ 'Inventory module' | t }}</strong>
+                    <span class="hint" style="display: block">{{ 'Shows inventory menus and stock tracking. Off leaves the rest of the system unchanged.' | t }}</span>
+                  </span>
+                  <button
+                    class="switch"
+                    type="button"
+                    [class.on]="form.inventoryEnabled"
+                    [attr.aria-pressed]="form.inventoryEnabled"
+                    (click)="form.inventoryEnabled = !form.inventoryEnabled"
+                  ><span></span></button>
+                </div>
 
-              <div class="divider"></div>
+                <div class="divider"></div>
 
-              <div class="between">
-                <span>
-                  <strong class="small">{{ 'Block preparation on insufficient stock' | t }}</strong>
-                  <span class="hint" style="display: block">{{ 'When off, preparation continues and shortages are shown as warnings. When on, recipe ingredients must be sufficient before a ticket can start.' | t }}</span>
-                </span>
-                <button
-                  class="switch"
-                  type="button"
-                  [class.on]="form.inventoryBlockNegativeStock"
-                  [disabled]="!canManageInventory()"
-                  (click)="form.inventoryBlockNegativeStock = !form.inventoryBlockNegativeStock"
-                ><span></span></button>
-              </div>
+                <div class="between">
+                  <span>
+                    <strong class="small">{{ 'Block preparation on insufficient stock' | t }}</strong>
+                    <span class="hint" style="display: block">{{ 'When off, preparation continues and shortages are shown as warnings. When on, recipe ingredients must be sufficient before a ticket can start.' | t }}</span>
+                  </span>
+                  <button
+                    class="switch"
+                    type="button"
+                    [class.on]="form.inventoryBlockNegativeStock"
+                    [attr.aria-pressed]="form.inventoryBlockNegativeStock"
+                    (click)="form.inventoryBlockNegativeStock = !form.inventoryBlockNegativeStock"
+                  ><span></span></button>
+                </div>
 
-              <div class="divider"></div>
+                <div class="divider"></div>
 
-              <div class="field">
-                <label class="label" for="inv-threshold">{{ 'Adjustment approval threshold (ETB)' | t }}</label>
-                <input
-                  id="inv-threshold"
-                  class="input"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  [disabled]="!canManageInventory()"
-                  [(ngModel)]="form.inventoryAdjustmentApprovalThreshold"
-                />
-                <span class="hint">{{ 'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.' | t }}</span>
-              </div>
+                <div class="field">
+                  <label class="label" for="inv-threshold">{{ 'Adjustment approval threshold (ETB)' | t }}</label>
+                  <input
+                    id="inv-threshold"
+                    class="input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    [(ngModel)]="form.inventoryAdjustmentApprovalThreshold"
+                  />
+                  <span class="hint">{{ 'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.' | t }}</span>
+                </div>
 
-              @if (canManageInventory()) {
                 <button class="btn btn-secondary" type="button" [disabled]="inventoryBusy()" (click)="saveInventory()">
                   <app-icon name="check" /> {{ inventoryBusy() ? ('Saving…' | t) : ('Save inventory settings' | t) }}
                 </button>
-              } @else {
-                <p class="tiny muted">{{ 'Only the super admin can change inventory settings.' | t }}</p>
-              }
+              </div>
             </div>
-          </div>
+          }
 
           <div class="card">
             <div class="card-head">
@@ -362,7 +365,7 @@ export class SettingsPage {
   protected readonly bankCheckError = signal('');
   protected readonly isSuperAdmin = computed(() => this.auth.user()?.role === Role.SuperAdmin);
   protected readonly canManageInventory = computed(
-    () => this.isSuperAdmin() && this.store.can('settings.inventory.manage'),
+    () => this.isSuperAdmin() && this.store.can(InventoryPermissions.settingsManage),
   );
   protected readonly editingTableId = signal<string | null>(null);
   protected readonly editingTableNumber = signal('');

@@ -1,6 +1,12 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { locale, TranslatePipe, translate } from '../../core/i18n';
+import {
+  INVENTORY_PAGE_SIZE,
+  INVENTORY_SEARCH_DEBOUNCE_MS,
+  InventoryLocationCode,
+  InventoryPermissions,
+} from '../../core/inventory';
 import { money, PurchaseLineInput } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
@@ -37,18 +43,36 @@ interface PurchaseDraft {
             <input
               type="search"
               [placeholder]="'Search purchases' | t"
+              [attr.aria-label]="'Search purchases' | t"
               [ngModel]="search()"
               (ngModelChange)="onSearch($event)"
             />
           </div>
-          <select class="select" [(ngModel)]="locationFilter" (ngModelChange)="reload(1)">
+          <select class="select" [attr.aria-label]="'Filter by location' | t" [(ngModel)]="locationFilter" (ngModelChange)="reload(1)">
             <option value="">{{ 'All locations' | t }}</option>
             @for (location of store.inventoryLocations(); track location.id) {
               <option [ngValue]="location.id">{{ location.name }}</option>
             }
           </select>
-          <input class="input" style="width: 150px" type="date" [(ngModel)]="from" (ngModelChange)="reload(1)" />
-          <input class="input" style="width: 150px" type="date" [(ngModel)]="to" (ngModelChange)="reload(1)" />
+          <input
+            class="input"
+            style="width: 150px"
+            type="date"
+            [attr.aria-label]="'Received from' | t"
+            [(ngModel)]="from"
+            (ngModelChange)="reload(1)"
+          />
+          <input
+            class="input"
+            style="width: 150px"
+            type="date"
+            [attr.aria-label]="'Received to' | t"
+            [(ngModel)]="to"
+            (ngModelChange)="reload(1)"
+          />
+          @if (hasFilters()) {
+            <button class="btn btn-ghost btn-sm" type="button" (click)="clearFilters()">{{ 'Clear filters' | t }}</button>
+          }
           @if (canPurchase()) {
             <button class="btn btn-primary" type="button" (click)="openNew()" [disabled]="!store.inventoryItems().length">
               <app-icon name="plus" /> {{ 'New purchase' | t }}
@@ -123,8 +147,16 @@ interface PurchaseDraft {
                 <tr>
                   <td colspan="7">
                     <div class="empty">
-                      <strong>{{ 'No purchases yet' | t }}</strong>
-                      <span>{{ 'Record the first delivery to raise stock and set its cost.' | t }}</span>
+                      @if (hasFilters()) {
+                        <strong>{{ 'No purchases match these filters' | t }}</strong>
+                        <span>{{ 'Adjust the search, location or date range.' | t }}</span>
+                        <button class="btn btn-secondary btn-sm" type="button" (click)="clearFilters()">
+                          {{ 'Clear filters' | t }}
+                        </button>
+                      } @else {
+                        <strong>{{ 'No purchases yet' | t }}</strong>
+                        <span>{{ 'Record the first delivery to raise stock and set its cost.' | t }}</span>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -152,17 +184,22 @@ interface PurchaseDraft {
     </div>
 
     @if (draftOpen()) {
-      <div class="modal-backdrop" (click)="draftOpen.set(false)">
-        <div class="modal" style="max-width: 860px" (click)="$event.stopPropagation()">
+      <div class="modal-backdrop" (click)="closeDraft()">
+        <div class="modal" style="max-width: 860px" role="dialog" aria-modal="true" aria-labelledby="purchase-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
-              <h3>{{ 'Record a purchase' | t }}</h3>
+              <h3 id="purchase-title">{{ 'Record a purchase' | t }}</h3>
               <p>{{ 'Quantities are converted to each item\'s base unit and averaged into its cost.' | t }}</p>
             </div>
-            <button class="modal-close" type="button" (click)="draftOpen.set(false)"><app-icon name="x" /></button>
+            <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeDraft()">
+              <app-icon name="x" />
+            </button>
           </div>
           <div class="modal-body">
             <div class="stack">
+              @if (draftError()) {
+                <p class="error-text" role="alert">{{ draftError() }}</p>
+              }
               <div class="grid grid-2" style="gap: 12px">
                 <div class="field">
                   <label class="label" for="buy-location">{{ 'Location' | t }}</label>
@@ -219,7 +256,13 @@ interface PurchaseDraft {
                         </td>
                         <td class="t-right">{{ money(lineTotal(line)) }}</td>
                         <td class="t-right">
-                          <button class="btn btn-ghost btn-sm" type="button" [disabled]="draft.lines.length === 1" (click)="removeLine($index)">
+                          <button
+                            class="btn btn-ghost btn-sm"
+                            type="button"
+                            [attr.aria-label]="'Remove line' | t"
+                            [disabled]="draft.lines.length === 1"
+                            (click)="removeLine($index)"
+                          >
                             <app-icon name="trash" />
                           </button>
                         </td>
@@ -237,7 +280,7 @@ interface PurchaseDraft {
             </div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-ghost" type="button" (click)="draftOpen.set(false)">{{ 'Cancel' | t }}</button>
+            <button class="btn btn-ghost" type="button" (click)="closeDraft()">{{ 'Cancel' | t }}</button>
             <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="save()">
               <app-icon name="check" /> {{ saving() ? ('Saving…' | t) : ('Record purchase' | t) }}
             </button>
@@ -256,8 +299,9 @@ export class InventoryPurchasesPage implements OnInit {
   protected readonly search = signal('');
   protected readonly expandedId = signal<string | null>(null);
   protected readonly draftOpen = signal(false);
+  protected readonly draftError = signal('');
   protected readonly saving = signal(false);
-  protected readonly canPurchase = computed(() => this.store.can('inventory.purchase'));
+  protected readonly canPurchase = computed(() => this.store.can(InventoryPermissions.purchase));
   protected locationFilter = '';
   protected from = '';
   protected to = '';
@@ -272,6 +316,10 @@ export class InventoryPurchasesPage implements OnInit {
     await this.reload(1);
   }
 
+  protected hasFilters(): boolean {
+    return !!this.search().trim() || !!this.locationFilter || !!this.from || !!this.to;
+  }
+
   protected day(value: string): string {
     return new Date(value).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
   }
@@ -279,17 +327,25 @@ export class InventoryPurchasesPage implements OnInit {
   protected onSearch(value: string): void {
     this.search.set(value);
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => void this.reload(1), 250);
+    this.searchTimer = setTimeout(() => void this.reload(1), INVENTORY_SEARCH_DEBOUNCE_MS);
   }
 
   protected toggle(id: string): void {
     this.expandedId.update((current) => (current === id ? null : id));
   }
 
+  protected clearFilters(): void {
+    this.search.set('');
+    this.locationFilter = '';
+    this.from = '';
+    this.to = '';
+    void this.reload(1);
+  }
+
   protected async reload(page: number): Promise<void> {
     await this.store.loadInventoryPurchases({
       page,
-      pageSize: 20,
+      pageSize: INVENTORY_PAGE_SIZE,
       search: this.search(),
       locationId: this.locationFilter || undefined,
       from: this.from || undefined,
@@ -299,14 +355,27 @@ export class InventoryPurchasesPage implements OnInit {
   }
 
   protected openNew(): void {
-    const main = this.store.inventoryLocations().find((l) => l.code === 'MAIN') ?? this.store.inventoryLocations()[0];
+    const main =
+      this.store.inventoryLocations().find((l) => l.code === InventoryLocationCode.Main) ??
+      this.store.inventoryLocations()[0];
     this.draft = {
       locationId: main?.id ?? '',
       receivedAt: new Date().toISOString().slice(0, 10),
       note: '',
       lines: [this.blankLine()],
     };
+    this.draftError.set('');
     this.draftOpen.set(true);
+  }
+
+  protected closeDraft(): void {
+    this.draftOpen.set(false);
+    this.draftError.set('');
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.draftOpen()) this.closeDraft();
   }
 
   protected unitsFor(line: PurchaseDraftLine) {
@@ -337,22 +406,22 @@ export class InventoryPurchasesPage implements OnInit {
 
   protected async save(): Promise<void> {
     if (!this.draft.locationId) {
-      this.toast.show(translate('This inventory location is unavailable.'), 'error');
+      this.draftError.set(translate('This inventory location is unavailable.'));
       return;
     }
 
     const lines: PurchaseLineInput[] = [];
     for (const line of this.draft.lines) {
       if (!line.itemId || !line.unitId) {
-        this.toast.show(translate('Choose an item and a unit.'), 'error');
+        this.draftError.set(translate('Choose an item and a unit.'));
         return;
       }
       if (!(Number(line.quantity) > 0)) {
-        this.toast.show(translate('Enter a quantity greater than zero.'), 'error');
+        this.draftError.set(translate('Enter a quantity greater than zero.'));
         return;
       }
       if (line.unitCost === null || !(Number(line.unitCost) >= 0)) {
-        this.toast.show(translate('Enter the cost per unit.'), 'error');
+        this.draftError.set(translate('Enter the cost per unit.'));
         return;
       }
       lines.push({
@@ -363,6 +432,7 @@ export class InventoryPurchasesPage implements OnInit {
       });
     }
 
+    this.draftError.set('');
     this.saving.set(true);
     const result = await this.store.recordInventoryPurchase({
       locationId: this.draft.locationId,
@@ -373,11 +443,11 @@ export class InventoryPurchasesPage implements OnInit {
     this.saving.set(false);
 
     if (!result.ok) {
-      this.toast.show(result.error, 'error');
+      this.draftError.set(result.error);
       return;
     }
 
-    this.draftOpen.set(false);
+    this.closeDraft();
     this.toast.show(translate('Purchase recorded'));
     await this.reload(1);
   }
