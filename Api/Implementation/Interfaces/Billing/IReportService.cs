@@ -12,4 +12,5 @@ public interface IReportService
     Task<StationReportResponse> GetStationReportAsync(PreparationStation station, ReportDateRangeRequest request, CancellationToken ct = default);
     Task<CancellationReportResponse> GetCancellationReportAsync(ReportDateRangeRequest request, CancellationToken ct = default);
     Task<KitchenTurnaroundResponse> GetKitchenTurnaroundAsync(ReportDateRangeRequest request, CancellationToken ct = default);
+    Task<OperationsReportResponse> GetOperationsReportAsync(ReportDateRangeRequest request, CancellationToken ct = default);
 }

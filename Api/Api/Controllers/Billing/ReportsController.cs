@@ -108,6 +108,18 @@ public class ReportsController : ApiControllerBase
     }
 
     /// <summary>
+    /// Operational patterns: busiest hour and day, most ordered dishes, and menu items not ordered in the range.
+    /// </summary>
+    [HttpGet("operations")]
+    [Permission(Permissions.ReportsView)]
+    [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<OperationsReportResponse>), 200)]
+    public async Task<IActionResult> GetOperations([FromQuery] ReportDateRangeRequest request, CancellationToken ct)
+    {
+        var result = await _reportService.GetOperationsReportAsync(request, ct);
+        return OkResponse(result, "Operations report generated.");
+    }
+
+    /// <summary>
     /// Measures average prep duration (PENDING → READY) and waiter pickup speed (READY → SERVED).
     /// </summary>
     [HttpGet("kitchenturnaround")]

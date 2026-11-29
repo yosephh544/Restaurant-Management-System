@@ -985,6 +985,7 @@ public class PaymentService : IPaymentService
             OrderId = p.OrderId,
             OrderNumber = p.Order.OrderNumber,
             BillNumber = p.Bill?.BillNumber,
+            TableNumber = p.Order.TableNumber,
             WaiterId = p.Order.WaiterId,
             WaiterName = p.Order.Waiter?.FullName,
             Method = p.Method.ToWire(),

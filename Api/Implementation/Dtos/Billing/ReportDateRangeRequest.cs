@@ -10,5 +10,11 @@ public class ReportDateRangeRequest : DateRangeRequest
     /// </summary>
     public int TimezoneOffsetMinutes { get; set; }
 
+    /// <summary>
+    /// Optional order-report filter. When present, only orders containing at least one
+    /// non-cancelled line for these menu items are returned.
+    /// </summary>
+    public List<Guid>? MenuItemIds { get; set; }
+
     // Inherits From, To, Page, PageSize, Search, SortBy, SortDesc
 }

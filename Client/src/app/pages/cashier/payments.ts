@@ -103,6 +103,9 @@ import { Icon } from '../../shared/icon';
                       } @else {
                         <span class="strong">{{ payment.billNumber || payment.orderNumber }}</span>
                       }
+                      @if (payment.tableNumber) {
+                        <div class="tiny muted">{{ payment.tableNumber }}</div>
+                      }
                     </td>
                     <td class="muted num">{{ clock(payment.settledAt ?? payment.createdAt) }}</td>
                     <td>
@@ -227,6 +230,7 @@ export class CashierPaymentsPage implements OnInit {
           !query ||
           (p.billNumber ?? '').toLowerCase().includes(query) ||
           p.orderNumber.includes(query) ||
+          (p.tableNumber ?? '').toLowerCase().includes(query) ||
           (p.waiterName ?? '').toLowerCase().includes(query) ||
           (p.receiptReference ?? '').toLowerCase().includes(query),
       );

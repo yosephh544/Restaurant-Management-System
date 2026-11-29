@@ -22,6 +22,7 @@ import {
   MyShift,
   Order,
   OrderLine,
+  OperationsReport,
   OrderReport,
   OrderStatus,
   OrderType,
@@ -416,6 +417,7 @@ export class Store {
     cancellations: null,
     turnaround: null,
     orders: null,
+    operations: null,
     kitchenStation: null,
     barStation: null,
   });
@@ -800,15 +802,17 @@ export class Store {
     });
   }
 
-  async loadReports(from: Date, to: Date): Promise<void> {
+  async loadReports(from: Date, to: Date, menuItemIds: string[] = []): Promise<void> {
     const params = this.reportParams(from, to);
-    const [summary, waiters, cancellations, turnaround, orders, kitchenStation, barStation] =
+    const orderParams = menuItemIds.length ? { ...params, menuItemIds } : params;
+    const [summary, waiters, cancellations, turnaround, orders, operations, kitchenStation, barStation] =
       await Promise.allSettled([
         this.api.get<SalesSummary>('/reports/sales-summary', params),
         this.api.get<{ waiters: WaiterPerformance[] }>('/reports/waiterperformance', params),
         this.api.get<CancellationReport>('/reports/cancellations', params),
         this.api.get<KitchenTurnaround>('/reports/kitchenturnaround', params),
-        this.api.get<OrderReport>('/reports/orders', params),
+        this.api.get<OrderReport>('/reports/orders', orderParams),
+        this.api.get<OperationsReport>('/reports/operations', params),
         this.api.get<StationReport>('/reports/kitchen', params),
         this.api.get<StationReport>('/reports/bar', params),
       ]);
@@ -818,6 +822,7 @@ export class Store {
       cancellations: cancellations.status === 'fulfilled' ? cancellations.value : null,
       turnaround: turnaround.status === 'fulfilled' ? turnaround.value : null,
       orders: orders.status === 'fulfilled' ? orders.value : null,
+      operations: operations.status === 'fulfilled' ? operations.value : null,
       kitchenStation: kitchenStation.status === 'fulfilled' ? kitchenStation.value : null,
       barStation: barStation.status === 'fulfilled' ? barStation.value : null,
     });
@@ -1358,6 +1363,7 @@ export class Store {
       cancellations: null,
       turnaround: null,
       orders: null,
+      operations: null,
       kitchenStation: null,
       barStation: null,
     });

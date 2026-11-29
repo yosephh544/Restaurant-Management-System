@@ -266,6 +266,7 @@ export interface Payment {
   orderId: string;
   orderNumber: string;
   billNumber?: string;
+  tableNumber?: string;
   waiterId?: string;
   waiterName?: string;
   method: PayMethod;
@@ -580,6 +581,14 @@ export interface WaiterPerformance {
   cancelledOrders: number;
 }
 
+export interface OrderReportLine {
+  menuItemId: string;
+  menuItemName: string;
+  quantity: number;
+  lineTotal: number;
+  itemStatus: ItemStatus;
+}
+
 export interface OrderReportItem {
   orderId: string;
   orderNumber: string;
@@ -595,6 +604,7 @@ export interface OrderReportItem {
   tipAmount: number;
   createdAt: string;
   servedAt?: string;
+  matchedItems?: OrderReportLine[];
 }
 
 export interface OrderReport {
@@ -672,12 +682,36 @@ export interface KitchenTurnaround {
   totalOrdersAnalyzed: number;
 }
 
+export interface OperationsTopItem {
+  menuItemId: string;
+  name: string;
+  quantity: number;
+  orders: number;
+}
+
+export interface OperationsMenuItem {
+  menuItemId: string;
+  name: string;
+}
+
+export interface OperationsReport {
+  peakHour?: number;
+  peakHourOrders: number;
+  peakDay?: string;
+  peakDayOrders: number;
+  itemsSold: number;
+  neverOrderedCount: number;
+  topItems: OperationsTopItem[];
+  neverOrderedItems: OperationsMenuItem[];
+}
+
 export interface Reports {
   summary: SalesSummary | null;
   waiters: WaiterPerformance[];
   cancellations: CancellationReport | null;
   turnaround: KitchenTurnaround | null;
   orders: OrderReport | null;
+  operations: OperationsReport | null;
   kitchenStation: StationReport | null;
   barStation: StationReport | null;
 }

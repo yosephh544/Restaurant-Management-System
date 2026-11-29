@@ -23,6 +23,7 @@ public class PaymentListItemResponse
     public Guid OrderId { get; init; }
     public string OrderNumber { get; init; } = default!;
     public string? BillNumber { get; init; }
+    public string TableNumber { get; init; } = default!;
     public Guid? WaiterId { get; init; }
     public string? WaiterName { get; init; }
     public string Method { get; init; } = default!;

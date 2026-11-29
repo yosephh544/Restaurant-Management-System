@@ -250,14 +250,30 @@ public class ReportService : IReportService
 
     public async Task<OrderReportResponse> GetOrderReportAsync(ReportDateRangeRequest request, CancellationToken ct = default)
     {
-        var orders = await ApplyOrderRange(
-                _dbContext.Orders
-                    .AsNoTracking()
-                    .Include(o => o.Waiter)
-                    .Include(o => o.DiningSession).ThenInclude(s => s!.Bills),
-                request)
+        var menuItemIds = request.MenuItemIds?.Distinct().ToArray() ?? Array.Empty<Guid>();
+        IQueryable<Order> query = _dbContext.Orders
+            .AsNoTracking()
+            .Include(o => o.Waiter)
+            .Include(o => o.DiningSession).ThenInclude(s => s!.Bills);
+
+        if (menuItemIds.Length > 0)
+        {
+            query = query.Include(o => o.OrderItems).ThenInclude(i => i.MenuItem);
+            query = query.Where(o => o.OrderItems.Any(i => menuItemIds.Contains(i.MenuItemId)));
+        }
+
+        var orders = await ApplyOrderRange(query, request)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync(ct);
+
+        if (menuItemIds.Length > 0)
+        {
+            // Status conversion is configured as a string, so keep this check in memory.
+            orders = orders
+                .Where(o => o.OrderItems.Any(i =>
+                    menuItemIds.Contains(i.MenuItemId) && i.ItemStatus != OrderItemStatus.Cancelled))
+                .ToList();
+        }
 
         var rows = orders.Select(o =>
         {
@@ -266,6 +282,20 @@ public class ReportService : IReportService
             var billNumber = o.DiningSession?.Bills
                 .OrderByDescending(b => b.CreatedAt)
                 .FirstOrDefault()?.BillNumber;
+            var matchedItems = menuItemIds.Length == 0
+                ? new List<OrderReportLine>()
+                : o.OrderItems
+                    .Where(i => menuItemIds.Contains(i.MenuItemId) && i.ItemStatus != OrderItemStatus.Cancelled)
+                    .OrderBy(i => i.CreatedAt)
+                    .Select(i => new OrderReportLine
+                    {
+                        MenuItemId = i.MenuItemId,
+                        MenuItemName = i.MenuItem?.Name ?? "Item",
+                        Quantity = i.Quantity,
+                        LineTotal = LineValue(i, o.PricesIncludeTax),
+                        ItemStatus = i.ItemStatus.ToWire()
+                    })
+                    .ToList();
 
             return new OrderReportItem
             {
@@ -282,7 +312,8 @@ public class ReportService : IReportService
                 CollectedAmount = Math.Round(collected, 2),
                 TipAmount = Math.Round(o.TipAmount, 2),
                 CreatedAt = o.CreatedAt,
-                ServedAt = o.ServedAt
+                ServedAt = o.ServedAt,
+                MatchedItems = matchedItems
             };
         }).ToList();
 
@@ -337,7 +368,10 @@ public class ReportService : IReportService
                     CancelledOrders = g.Count(IsCancelled)
                 };
             })
-            .OrderByDescending(w => w.TotalRevenue)
+            .OrderByDescending(w => w.TotalOrders)
+            .ThenByDescending(w => w.CompletedOrders)
+            .ThenByDescending(w => w.TotalRevenue)
+            .ThenBy(w => w.WaiterName)
             .ToList();
 
         return new WaiterPerformanceResponse
@@ -616,6 +650,85 @@ public class ReportService : IReportService
             AvgPrepMinutes = prepTimes.Count > 0 ? Math.Round(prepTimes.Average(), 1) : 0,
             AvgPickupMinutes = pickupTimes.Count > 0 ? Math.Round(pickupTimes.Average(), 1) : 0,
             TotalOrdersAnalyzed = servedOrders.Count,
+            PeriodFrom = request.From,
+            PeriodTo = request.To
+        };
+    }
+
+    public async Task<OperationsReportResponse> GetOperationsReportAsync(ReportDateRangeRequest request, CancellationToken ct = default)
+    {
+        var orders = await ApplyOrderRange(
+                _dbContext.Orders
+                    .AsNoTracking()
+                    .Include(o => o.OrderItems).ThenInclude(i => i.MenuItem),
+                request)
+            .ToListAsync(ct);
+
+        var timezone = request.TimezoneOffsetMinutes;
+        var activeOrders = orders.Where(o => !IsCancelled(o)).ToList();
+
+        var peakHour = activeOrders
+            .GroupBy(o => o.CreatedAt.AddMinutes(-timezone).Hour)
+            .Select(g => new { Hour = g.Key, Orders = g.Count() })
+            .OrderByDescending(g => g.Orders)
+            .ThenBy(g => g.Hour)
+            .FirstOrDefault();
+
+        var peakDay = activeOrders
+            .GroupBy(o => LocalDay(o.CreatedAt, timezone))
+            .Select(g => new { Day = g.Key, Orders = g.Count() })
+            .OrderByDescending(g => g.Orders)
+            .ThenBy(g => g.Day)
+            .FirstOrDefault();
+
+        var lines = activeOrders
+            .SelectMany(o => o.OrderItems
+                .Where(i => i.ItemStatus != OrderItemStatus.Cancelled)
+                .Select(i => new
+                {
+                    i.MenuItemId,
+                    Name = i.MenuItem?.Name ?? "Unknown",
+                    i.Quantity,
+                    o.Id
+                }))
+            .ToList();
+
+        var topItems = lines
+            .GroupBy(l => l.MenuItemId)
+            .Select(g => new OperationsTopItem
+            {
+                MenuItemId = g.Key,
+                Name = g.First().Name,
+                Quantity = g.Sum(l => l.Quantity),
+                Orders = g.Select(l => l.Id).Distinct().Count()
+            })
+            .OrderByDescending(i => i.Quantity)
+            .ThenBy(i => i.Name)
+            .Take(10)
+            .ToList();
+
+        var orderedMenuItemIds = lines.Select(l => l.MenuItemId).Distinct().ToHashSet();
+        var availableItems = await _dbContext.MenuItems
+            .AsNoTracking()
+            .Where(m => m.IsAvailable)
+            .OrderBy(m => m.Name)
+            .Select(m => new { m.Id, m.Name })
+            .ToListAsync(ct);
+        var neverOrdered = availableItems
+            .Where(m => !orderedMenuItemIds.Contains(m.Id))
+            .Select(m => new OperationsMenuItem { MenuItemId = m.Id, Name = m.Name })
+            .ToList();
+
+        return new OperationsReportResponse
+        {
+            PeakHour = peakHour?.Hour,
+            PeakHourOrders = peakHour?.Orders ?? 0,
+            PeakDay = peakDay is null ? null : DayKey(peakDay.Day),
+            PeakDayOrders = peakDay?.Orders ?? 0,
+            ItemsSold = lines.Sum(l => l.Quantity),
+            NeverOrderedCount = neverOrdered.Count,
+            TopItems = topItems,
+            NeverOrderedItems = neverOrdered,
             PeriodFrom = request.From,
             PeriodTo = request.To
         };

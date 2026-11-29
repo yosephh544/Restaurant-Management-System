@@ -1,5 +1,14 @@
 namespace RestaurantManagement.Implementation.Dtos.Billing;
 
+public class OrderReportLine
+{
+    public Guid MenuItemId { get; init; }
+    public string MenuItemName { get; init; } = string.Empty;
+    public int Quantity { get; init; }
+    public decimal LineTotal { get; init; }
+    public string ItemStatus { get; init; } = string.Empty;
+}
+
 public class OrderReportItem
 {
     public Guid OrderId { get; init; }
@@ -21,6 +30,9 @@ public class OrderReportItem
     public decimal TipAmount { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime? ServedAt { get; init; }
+
+    /// <summary>Lines matching the selected menu-item filter; empty when no filter is applied.</summary>
+    public List<OrderReportLine> MatchedItems { get; init; } = new();
 }
 
 public class OrderReportResponse

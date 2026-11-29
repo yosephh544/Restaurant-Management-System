@@ -5,7 +5,7 @@ import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon, IconName } from '../../shared/icon';
 
-type Tab = 'sales' | 'orders' | 'waiters' | 'cancellations' | 'kitchen';
+type Tab = 'sales' | 'orders' | 'items' | 'waiters' | 'cancellations' | 'kitchen';
 type Period = 'today' | 'week' | 'month';
 type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
 
@@ -18,7 +18,7 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
         <div>
           <div class="eyebrow">{{ 'Reports & analytics' | t }}</div>
           <h1 class="page-title">{{ 'Reports' | t }}</h1>
-          <p class="page-sub">{{ 'Sales, collections, staff, cancellations and station timing.' | t }}</p>
+          <p class="page-sub">{{ 'Sales, collections, staff, menu demand, cancellations and station timing.' | t }}</p>
         </div>
         <div class="head-actions">
           <div class="seg">
@@ -35,6 +35,7 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
           <div class="seg">
             <button type="button" [class.active]="tab() === 'sales'" (click)="tab.set('sales')">{{ 'Money' | t }}</button>
             <button type="button" [class.active]="tab() === 'orders'" (click)="tab.set('orders')">{{ 'Orders' | t }}</button>
+            <button type="button" [class.active]="tab() === 'items'" (click)="tab.set('items')">{{ 'Items & peak times' | t }}</button>
             <button type="button" [class.active]="tab() === 'waiters'" (click)="tab.set('waiters')">{{ 'Waiters' | t }}</button>
             <button type="button" [class.active]="tab() === 'cancellations'" (click)="tab.set('cancellations')">{{ 'Cancellations' | t }}</button>
             <button type="button" [class.active]="tab() === 'kitchen'" (click)="tab.set('kitchen')">{{ 'Kitchen & bar' | t }}</button>
@@ -197,7 +198,13 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
           <div class="card-head">
             <div>
               <div class="card-title">{{ 'Order report' | t }}</div>
-              <div class="card-sub">{{ 'Every order opened in the period with its payment status.' | t }}</div>
+              <div class="card-sub">
+                @if (appliedMenuItemIds().length) {
+                  {{ 'Orders containing the selected items. Totals include every item on the order.' | t }}
+                } @else {
+                  {{ 'Every order opened in the period with its payment status.' | t }}
+                }
+              </div>
             </div>
             <div class="seg">
               <button type="button" [class.active]="orderFilter() === 'all'" (click)="orderFilter.set('all')">{{ 'All' | t }}</button>
@@ -207,12 +214,61 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
               <button type="button" [class.active]="orderFilter() === 'refunded'" (click)="orderFilter.set('refunded')">{{ 'Refunded' | t }}</button>
             </div>
           </div>
+          <div class="order-filter-bar">
+            <div class="item-filter">
+              <button class="btn btn-secondary" type="button" (click)="toggleItemFilter()" [attr.aria-expanded]="itemFilterOpen()">
+                <app-icon name="utensils" /> {{ itemFilterLabel() }}
+              </button>
+              @if (itemFilterOpen()) {
+                <div class="item-filter-scrim" (click)="closeItemFilter()"></div>
+                <div class="item-filter-panel">
+                  <div class="search">
+                    <app-icon name="search" />
+                    <input
+                      type="search"
+                      [placeholder]="'Search menu items' | t"
+                      [value]="itemQuery()"
+                      (input)="itemQuery.set($any($event.target).value)"
+                    />
+                  </div>
+                  <div class="item-filter-list">
+                    @for (item of filteredMenuItems(); track item.id) {
+                      <label class="item-filter-option" [class.checked]="draftMenuItemIds().includes(item.id)">
+                        <input
+                          type="checkbox"
+                          [checked]="draftMenuItemIds().includes(item.id)"
+                          (change)="toggleMenuItem(item.id)"
+                        />
+                        <span class="strong">{{ item.name }}</span>
+                        @if (item.nameAm) {
+                          <span class="tiny muted">{{ item.nameAm }}</span>
+                        }
+                      </label>
+                    } @empty {
+                      <p class="tiny muted" style="padding: 8px 2px">{{ 'No menu items match.' | t }}</p>
+                    }
+                  </div>
+                  <div class="item-filter-foot">
+                    <button class="btn btn-secondary" type="button" (click)="clearItemFilter()">{{ 'Clear' | t }}</button>
+                    <button class="btn btn-primary" type="button" (click)="applyItemFilter()">{{ 'Apply' | t }}</button>
+                  </div>
+                </div>
+              }
+            </div>
+            @if (appliedMenuItemIds().length) {
+              <span class="tiny muted">{{ 'Totals include every item on the order.' | t }}</span>
+            }
+          </div>
           @if (filteredOrders().length) {
             <div class="table-wrap">
               <table class="table">
                 <thead>
                   <tr>
                     <th>{{ 'Order' | t }}</th>
+                    @if (appliedMenuItemIds().length) {
+                      <th>{{ 'Items' | t }}</th>
+                    }
+                    <th>{{ 'Table' | t }}</th>
                     <th>{{ 'Waiter' | t }}</th>
                     <th>{{ 'Status' | t }}</th>
                     <th>{{ 'Payment' | t }}</th>
@@ -226,8 +282,19 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
                     <tr>
                       <td>
                         <strong>#{{ row.orderNumber }}</strong>
-                        <div class="tiny muted">{{ row.tableNumber }} · {{ row.orderType === OrderType.Takeout ? ('Takeout' | t) : row.orderType === OrderType.Takeaway ? ('Takeaway' | t) : ('Dine-in' | t) }}</div>
+                        <div class="tiny muted">{{ row.orderType === OrderType.Takeout ? ('Takeout' | t) : row.orderType === OrderType.Takeaway ? ('Takeaway' | t) : ('Dine-in' | t) }}</div>
                       </td>
+                      @if (appliedMenuItemIds().length) {
+                        <td>
+                          @for (item of row.matchedItems ?? []; track $index) {
+                            <div class="tiny">
+                              {{ item.menuItemName }} <span class="muted">×{{ item.quantity }}</span>
+                              <span class="muted">· {{ money(item.lineTotal) }}</span>
+                            </div>
+                          }
+                        </td>
+                      }
+                      <td>{{ row.tableNumber || '—' }}</td>
                       <td>{{ row.waiterName }}</td>
                       <td><span [class]="'pill pill-' + orderTone(row.orderStatus) + ' no-dot'">{{ orderLabel(row.orderStatus) }}</span></td>
                       <td><span [class]="'pill pill-' + paymentTone(row.paymentStatus) + ' no-dot'">{{ paymentLabel(row.paymentStatus) }}</span></td>
@@ -243,9 +310,112 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
             <div class="empty">
               <app-icon name="receipt" />
               <strong>{{ 'No orders in this period' | t }}</strong>
-              <p>{{ 'Try another period or payment filter.' | t }}</p>
+              <p>{{ (appliedMenuItemIds().length ? 'Try another period, item, or payment filter.' : 'Try another period or payment filter.') | t }}</p>
             </div>
           }
+        </div>
+      }
+
+      @if (tab() === 'items') {
+        <div class="grid grid-4" style="margin-bottom: 18px">
+          <div class="stat-card">
+            <div class="stat-icon"><app-icon name="clock" /></div>
+            <div class="stat-label">{{ 'Busiest hour' | t }}</div>
+            <div class="stat-value">{{ hourLabel(operations()?.peakHour) }}</div>
+            <div class="stat-foot">{{ operations()?.peakHourOrders ?? 0 }} {{ 'Orders' | t }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: var(--blue-soft); color: var(--blue)"><app-icon name="chart" /></div>
+            <div class="stat-label">{{ 'Busiest day' | t }}</div>
+            <div class="stat-value" style="font-size: 20px">{{ dayLabel(operations()?.peakDay) }}</div>
+            <div class="stat-foot">{{ operations()?.peakDayOrders ?? 0 }} {{ 'Orders' | t }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: var(--green-soft); color: var(--green)"><app-icon name="utensils" /></div>
+            <div class="stat-label">{{ 'Items sold' | t }}</div>
+            <div class="stat-value">{{ operations()?.itemsSold ?? 0 }}</div>
+            <div class="stat-foot">{{ 'Across all orders' | t }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: var(--amber-soft); color: var(--amber)"><app-icon name="receipt" /></div>
+            <div class="stat-label">{{ 'Not ordered' | t }}</div>
+            <div class="stat-value">{{ operations()?.neverOrderedCount ?? 0 }}</div>
+            <div class="stat-foot">{{ 'Menu items in this period' | t }}</div>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">{{ 'Most ordered' | t }}</div>
+                <div class="card-sub">{{ 'The dishes guests chose most in this period.' | t }}</div>
+              </div>
+              <span class="tiny muted">{{ rangeLabel() }}</span>
+            </div>
+            @if (operations()?.topItems?.length) {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>{{ 'Item' | t }}</th>
+                      <th class="t-right">{{ 'Quantity' | t }}</th>
+                      <th class="t-right">{{ 'Orders' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of operations()?.topItems ?? []; track row.menuItemId) {
+                      <tr>
+                        <td class="strong">{{ row.name }}</td>
+                        <td class="t-right num">{{ row.quantity }}</td>
+                        <td class="t-right num">{{ row.orders }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="empty">
+                <app-icon name="utensils" />
+                <strong>{{ 'No items sold in this period' | t }}</strong>
+                <p>{{ 'Orders will appear here once guests start ordering.' | t }}</p>
+              </div>
+            }
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">{{ 'Not ordered in this period' | t }}</div>
+                <div class="card-sub">{{ 'Available menu items with no orders.' | t }}</div>
+              </div>
+              <span class="tiny muted">{{ operations()?.neverOrderedCount ?? 0 }}</span>
+            </div>
+            @if (operations()?.neverOrderedItems?.length) {
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>{{ 'Item' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of operations()?.neverOrderedItems ?? []; track row.menuItemId) {
+                      <tr>
+                        <td>{{ row.name }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="empty">
+                <app-icon name="check-circle" />
+                <strong>{{ 'Everything was ordered' | t }}</strong>
+                <p>{{ 'Every available menu item was ordered at least once.' | t }}</p>
+              </div>
+            }
+          </div>
         </div>
       }
 
@@ -448,6 +618,78 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
       </div>
     }
   `,
+  styles: [
+    `
+      .order-filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+      .item-filter {
+        position: relative;
+      }
+      .item-filter-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+      }
+      .item-filter-panel {
+        position: absolute;
+        z-index: 21;
+        top: calc(100% + 6px);
+        left: 0;
+        width: min(340px, calc(100vw - 48px));
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: var(--shadow-lg);
+        padding: 12px;
+      }
+      .item-filter-panel .search {
+        min-width: 0;
+      }
+      .item-filter-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 260px;
+        overflow: auto;
+        margin-top: 10px;
+      }
+      .item-filter-option {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 8px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 12.5px;
+      }
+      .item-filter-option:hover {
+        background: #faf6f1;
+      }
+      .item-filter-option.checked {
+        background: var(--brand-soft);
+      }
+      .item-filter-option input {
+        width: 15px;
+        height: 15px;
+        accent-color: var(--brand);
+        flex: none;
+      }
+      .item-filter-foot {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+      }
+    `,
+  ],
 })
 export class ReportsPage implements OnInit {
   private readonly store = inject(Store);
@@ -459,9 +701,27 @@ export class ReportsPage implements OnInit {
   protected readonly orderFilter = signal<OrderFilter>('all');
   protected readonly exportOpen = signal(false);
   protected readonly exporting = signal(false);
+  protected readonly itemFilterOpen = signal(false);
+  protected readonly itemQuery = signal('');
+  protected readonly draftMenuItemIds = signal<string[]>([]);
+  protected readonly appliedMenuItemIds = signal<string[]>([]);
+
+  protected readonly menuItems = computed(() =>
+    [...this.store.menu()].sort((a, b) => a.name.localeCompare(b.name)),
+  );
+
+  protected readonly filteredMenuItems = computed(() => {
+    const query = this.itemQuery().trim().toLowerCase();
+    if (!query) return this.menuItems();
+    return this.menuItems().filter(
+      (item) =>
+        item.name.toLowerCase().includes(query) || (item.nameAm ?? '').toLowerCase().includes(query),
+    );
+  });
 
   protected readonly summary = computed(() => this.store.reports().summary);
   protected readonly cancellations = computed(() => this.store.reports().cancellations);
+  protected readonly operations = computed(() => this.store.reports().operations);
   protected readonly kitchen = computed(() => this.store.reports().turnaround);
   protected readonly kitchenStation = computed(() => this.store.reports().kitchenStation);
   protected readonly barStation = computed(() => this.store.reports().barStation);
@@ -480,6 +740,54 @@ export class ReportsPage implements OnInit {
 
   protected async setPeriod(period: Period): Promise<void> {
     this.period.set(period);
+    await this.reload();
+  }
+
+  protected itemFilterLabel(): string {
+    const ids = this.appliedMenuItemIds();
+    if (!ids.length) return translate('All items');
+    if (ids.length === 1) {
+      return this.store.menu().find((item) => item.id === ids[0])?.name ?? translate('1 item');
+    }
+    return translate('{count} items', { count: ids.length });
+  }
+
+  protected appliedItemNames(): string[] {
+    return this.appliedMenuItemIds()
+      .map((id) => this.store.menu().find((item) => item.id === id)?.name)
+      .filter((name): name is string => !!name);
+  }
+
+  protected toggleItemFilter(): void {
+    if (this.itemFilterOpen()) {
+      this.closeItemFilter();
+      return;
+    }
+    this.draftMenuItemIds.set([...this.appliedMenuItemIds()]);
+    this.itemQuery.set('');
+    this.itemFilterOpen.set(true);
+  }
+
+  protected closeItemFilter(): void {
+    this.itemFilterOpen.set(false);
+  }
+
+  protected toggleMenuItem(id: string): void {
+    this.draftMenuItemIds.update((ids) =>
+      ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id],
+    );
+  }
+
+  protected async applyItemFilter(): Promise<void> {
+    this.appliedMenuItemIds.set([...this.draftMenuItemIds()]);
+    this.itemFilterOpen.set(false);
+    await this.reload();
+  }
+
+  protected async clearItemFilter(): Promise<void> {
+    this.draftMenuItemIds.set([]);
+    this.appliedMenuItemIds.set([]);
+    this.itemFilterOpen.set(false);
     await this.reload();
   }
 
@@ -503,12 +811,7 @@ export class ReportsPage implements OnInit {
     return entries.map((entry) => ({ ...entry, share: Math.round((entry.amount / gross) * 100) }));
   });
 
-  protected readonly waiterRows = computed(() =>
-    this.store
-      .reports()
-      .waiters.slice()
-      .sort((a, b) => b.totalRevenue - a.totalRevenue),
-  );
+  protected readonly waiterRows = computed(() => this.store.reports().waiters);
 
   protected readonly cancelRows = computed<CancellationItem[]>(() => this.store.reports().cancellations?.byReasonCode ?? []);
 
@@ -602,6 +905,22 @@ export class ReportsPage implements OnInit {
     return localize ? translate(label) : label;
   }
 
+  protected hourLabel(hour: number | undefined): string {
+    if (hour === undefined || hour === null) return '—';
+    const start = String(hour).padStart(2, '0');
+    const end = String((hour + 1) % 24).padStart(2, '0');
+    return `${start}:00–${end}:00`;
+  }
+
+  protected dayLabel(day: string | undefined): string {
+    if (!day) return '—';
+    return new Date(`${day}T00:00:00`).toLocaleDateString(locale(), {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    });
+  }
+
   protected dateTime(iso: string, localize = true): string {
     return new Date(iso).toLocaleString(localize ? locale() : 'en-US', {
       day: 'numeric',
@@ -634,11 +953,13 @@ export class ReportsPage implements OnInit {
         ? 'Money'
         : this.tab() === 'orders'
           ? 'Orders'
-          : this.tab() === 'waiters'
-            ? 'Waiters'
-            : this.tab() === 'cancellations'
-              ? 'Cancellations'
-              : 'Kitchen & bar';
+          : this.tab() === 'items'
+            ? 'Items & peak times'
+            : this.tab() === 'waiters'
+              ? 'Waiters'
+              : this.tab() === 'cancellations'
+                ? 'Cancellations'
+                : 'Kitchen & bar';
     return localize ? translate(label) : label;
   }
 
@@ -771,7 +1092,11 @@ export class ReportsPage implements OnInit {
         : this.period() === 'week'
           ? 'This week'
           : 'This month';
-    const subtitle = [this.store.settings().restaurant, this.store.settings().branch, `${this.tabLabel(localize)} · ${range}`]
+    const orderItems =
+      this.tab() === 'orders' && this.appliedMenuItemIds().length
+        ? ` · ${this.appliedItemNames().join(', ')}`
+        : '';
+    const subtitle = [this.store.settings().restaurant, this.store.settings().branch, `${this.tabLabel(localize)} · ${range}${orderItems}`]
       .filter(Boolean)
       .join(' · ');
     const summaryRows: string[][] = [];
@@ -810,12 +1135,27 @@ export class ReportsPage implements OnInit {
         });
         break;
 
-      case 'orders':
+      case 'orders': {
+        const hasItemFilter = this.appliedMenuItemIds().length > 0;
         tables.push({
           title: t('Order report'),
-          head: [t('Order'), t('Waiter'), t('Order status'), t('Payment status'), t('Order total'), t('Amount paid'), t('Opened')],
+          head: [
+            t('Order'),
+            ...(hasItemFilter ? [t('Items')] : []),
+            t('Table'),
+            t('Waiter'),
+            t('Order status'),
+            t('Payment status'),
+            t('Order total'),
+            t('Amount paid'),
+            t('Opened'),
+          ],
           rows: this.filteredOrders().map((row) => [
             `#${row.orderNumber}`,
+            ...(hasItemFilter
+              ? [(row.matchedItems ?? []).map((item) => `${item.menuItemName} ×${item.quantity}`).join(', ') || '—']
+              : []),
+            row.tableNumber || '—',
             row.waiterName,
             this.orderLabel(row.orderStatus, localize),
             this.paymentLabel(row.paymentStatus, localize),
@@ -825,6 +1165,28 @@ export class ReportsPage implements OnInit {
           ]),
         });
         break;
+      }
+
+      case 'items': {
+        const operations = this.operations();
+        summaryRows.push(
+          [t('Busiest hour'), this.hourLabel(operations?.peakHour)],
+          [t('Busiest day'), this.dayLabel(operations?.peakDay)],
+          [t('Items sold'), String(operations?.itemsSold ?? 0)],
+          [t('Not ordered'), String(operations?.neverOrderedCount ?? 0)],
+        );
+        tables.push({
+          title: t('Most ordered'),
+          head: [t('Item'), t('Quantity'), t('Orders')],
+          rows: (operations?.topItems ?? []).map((item) => [item.name, String(item.quantity), String(item.orders)]),
+        });
+        tables.push({
+          title: t('Not ordered in this period'),
+          head: [t('Item')],
+          rows: (operations?.neverOrderedItems ?? []).map((item) => [item.name]),
+        });
+        break;
+      }
 
       case 'waiters':
         tables.push({
@@ -891,6 +1253,6 @@ export class ReportsPage implements OnInit {
     } else if (this.period() === 'month') {
       from.setDate(1);
     }
-    await this.store.loadReports(from, now);
+    await this.store.loadReports(from, now, this.appliedMenuItemIds());
   }
 }

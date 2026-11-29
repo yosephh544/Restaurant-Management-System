@@ -108,6 +108,13 @@ export class ApiService {
     if (!values) return params;
     for (const [key, value] of Object.entries(values)) {
       if (value === undefined || value === null || value === '') continue;
+      if (Array.isArray(value)) {
+        for (const entry of value) {
+          if (entry === undefined || entry === null || entry === '') continue;
+          params = params.append(key, String(entry));
+        }
+        continue;
+      }
       params = params.set(key, String(value));
     }
     return params;
