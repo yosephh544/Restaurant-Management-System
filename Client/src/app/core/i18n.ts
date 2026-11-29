@@ -1212,6 +1212,18 @@ const AM: Record<string, string> = {
   'Orders containing the selected items. Totals include every item on the order.': 'የተመረጡትን እቃዎች የያዙ ትዕዛዞች። ጠቅላላው በትዕዛዙ ላይ ያሉትን ሁሉንም እቃዎች ያካትታል።',
   'Totals include every item on the order.': 'ጠቅላላው በትዕዛዙ ላይ ያሉትን ሁሉንም እቃዎች ያካትታል።',
   'Try another period, item, or payment filter.': 'ሌላ ጊዜ፣ እቃ ወይም የክፍያ ማጣሪያ ይሞክሩ።',
+  'Enabled': 'ነቅቷል',
+  'Disabled': 'ተዘግቷል',
+  'Optional stock, purchasing and recipe tracking': 'አማራጭ የክምችት፣ የግዢ እና የምግብ አሰራር ክትትል',
+  'Inventory module': 'የእቃ መጋዘን ክፍል',
+  'Shows inventory menus and stock tracking. Off leaves the rest of the system unchanged.': 'የእቃ መጋዘን ምናሌዎችን እና የክምችት ክትትልን ያሳያል። ሲዘጋ ሌላው ስርዓቱ ሳይለወጥ ይቆያል።',
+  'Block preparation on insufficient stock': 'ክምችት ሲጠፋ ዝግጅትን አግድ',
+  'When off, preparation continues and shortages are shown as warnings. When on, recipe ingredients must be sufficient before a ticket can start.': 'ሲዘጋ ዝግጅቱ ይቀጥላል እና ጉድለቶች እንደ ማስጠንቀቂያ ይታያሉ። ሲከፈት የምግብ አሰራር ግብዓቶች በቂ መሆን አለባቸው።',
+  'Adjustment approval threshold (ETB)': 'የማስተካከያ ማጽደቅ ገደብ (ብር)',
+  'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.': 'ከዚህ እሴት በላይ ያሉ ማስተካከያዎች እና የቆጠራ ልዩነቶች የአስተዳዳሪ ማጽደቅ ይጠብቃሉ። ዜሮ ለእያንዳንዱ ማስተካከያ ማጽደቅ ይፈልጋል። ብክነት ሁልጊዜ ወዲያውኑ ይመዘገባል።',
+  'Save inventory settings': 'የእቃ መጋዘን ቅንብሮችን አስቀምጥ',
+  'Only the super admin can change inventory settings.': 'የእቃ መጋዘን ቅንብሮችን መቀየር የሚችለው ሱፐር አድሚን ብቻ ነው።',
+  'Inventory settings saved': 'የእቃ መጋዘን ቅንብሮች ተቀምጠዋል',
 };
 
 let active: I18nService | null = null;

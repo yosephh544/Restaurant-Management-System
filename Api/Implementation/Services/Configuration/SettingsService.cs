@@ -1,19 +1,24 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Configuration;
+using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Configuration;
+using RestaurantManagement.Infrustructure.Models.Inventory;
 
 namespace RestaurantManagement.Implementation.Services.Configuration;
 
 public class SettingsService : ISettingsService
 {
     private readonly RestaurantDbContext _dbContext;
+    private readonly ICurrentUserService _currentUserService;
 
-    public SettingsService(RestaurantDbContext dbContext)
+    public SettingsService(RestaurantDbContext dbContext, ICurrentUserService currentUserService)
     {
         _dbContext = dbContext;
+        _currentUserService = currentUserService;
     }
 
     public async Task<RestaurantSettingsDto> GetAsync(bool includeSensitive = false, CancellationToken ct = default)
@@ -71,6 +76,64 @@ public class SettingsService : ISettingsService
         return Map(settings, includeSensitive: true);
     }
 
+    public async Task<RestaurantSettingsDto> UpdateInventorySettingsAsync(UpdateInventorySettingsRequest request, CancellationToken ct = default)
+    {
+        if (request.ApprovalThreshold < 0)
+            throw new ValidationException("ApprovalThreshold", "The approval threshold cannot be negative.");
+
+        var actorId = _currentUserService.UserId
+            ?? throw new UnauthorizedException("Administrator identity could not be verified from token.");
+
+        var settings = await _dbContext.RestaurantSettings.FirstOrDefaultAsync(ct);
+        if (settings is null)
+        {
+            settings = new RestaurantSettings { Id = Guid.NewGuid() };
+            _dbContext.RestaurantSettings.Add(settings);
+        }
+
+        var actorName = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == actorId)
+            .Select(u => u.Username)
+            .FirstOrDefaultAsync(ct) ?? actorId.ToString();
+
+        var now = DateTime.UtcNow;
+
+        void Track(string key, string oldValue, string newValue)
+        {
+            if (oldValue == newValue) return;
+
+            _dbContext.InventorySettingAudits.Add(new InventorySettingAudit
+            {
+                Id = Guid.NewGuid(),
+                SettingKey = key,
+                OldValue = oldValue,
+                NewValue = newValue,
+                ChangedByUserId = actorId,
+                ChangedByUsername = actorName,
+                ChangedAt = now
+            });
+        }
+
+        Track("inventory.enabled",
+            settings.InventoryEnabled.ToString(),
+            request.Enabled.ToString());
+        Track("inventory.blockNegativeStock",
+            settings.InventoryBlockNegativeStock.ToString(),
+            request.BlockNegativeStock.ToString());
+        Track("inventory.adjustmentApprovalThreshold",
+            settings.InventoryAdjustmentApprovalThreshold.ToString(CultureInfo.InvariantCulture),
+            request.ApprovalThreshold.ToString(CultureInfo.InvariantCulture));
+
+        settings.InventoryEnabled = request.Enabled;
+        settings.InventoryBlockNegativeStock = request.BlockNegativeStock;
+        settings.InventoryAdjustmentApprovalThreshold = request.ApprovalThreshold;
+        settings.UpdatedAt = now;
+
+        await _dbContext.SaveChangesAsync(ct);
+        return Map(settings, includeSensitive: true);
+    }
+
     private static RestaurantSettingsDto Map(RestaurantSettings settings, bool includeSensitive) => new()
     {
         Restaurant = settings.RestaurantName,
@@ -94,6 +157,9 @@ public class SettingsService : ISettingsService
         Telebirr = settings.TelebirrNumber,
         Cbe = settings.CbeAccountNumber,
         AccountName = settings.AccountHolderName,
-        PaymentQr = settings.PaymentQrUrl
+        PaymentQr = settings.PaymentQrUrl,
+        InventoryEnabled = settings.InventoryEnabled,
+        InventoryBlockNegativeStock = settings.InventoryBlockNegativeStock,
+        InventoryAdjustmentApprovalThreshold = settings.InventoryAdjustmentApprovalThreshold
     };
 }

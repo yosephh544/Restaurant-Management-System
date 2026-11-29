@@ -468,6 +468,16 @@ namespace RestaurantManagement.Api.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<decimal>("InventoryAdjustmentApprovalThreshold")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("InventoryBlockNegativeStock")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("InventoryEnabled")
+                        .HasColumnType("bit");
+
                     b.Property<string>("PaymentQrUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -848,6 +858,43 @@ namespace RestaurantManagement.Api.Migrations
                     b.HasIndex("ShiftId");
 
                     b.ToTable("user_shifts", (string)null);
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventorySettingAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChangedByUsername")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SettingKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedAt");
+
+                    b.ToTable("inventory_setting_audits", (string)null);
                 });
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Menu.MenuCategory", b =>

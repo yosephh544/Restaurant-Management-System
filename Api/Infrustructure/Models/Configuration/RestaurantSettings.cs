@@ -32,5 +32,21 @@ public class RestaurantSettings
 
     /// <summary>Optional link to the restaurant's payment QR image shown on tables.</summary>
     public string? PaymentQrUrl { get; set; }
+
+    /// <summary>Master switch for the inventory module. Off by default so existing deployments are unaffected.</summary>
+    public bool InventoryEnabled { get; set; }
+
+    /// <summary>
+    /// When true, kitchen preparation is blocked if recipe-linked ingredients are insufficient.
+    /// When false (default), preparation continues, negative balances are recorded and surfaced as warnings.
+    /// </summary>
+    public bool InventoryBlockNegativeStock { get; set; }
+
+    /// <summary>
+    /// Adjustment or count-variance value (quantity x unit cost) above which manager approval is required.
+    /// Zero means every manual adjustment needs approval. Waste is always posted immediately.
+    /// </summary>
+    public decimal InventoryAdjustmentApprovalThreshold { get; set; }
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

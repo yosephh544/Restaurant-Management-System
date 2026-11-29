@@ -4,6 +4,7 @@ using RestaurantManagement.Infrustructure.Models.Menu;
 using RestaurantManagement.Infrustructure.Models.Orders;
 using RestaurantManagement.Infrustructure.Models.Billing;
 using RestaurantManagement.Infrustructure.Models.Configuration;
+using RestaurantManagement.Infrustructure.Models.Inventory;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Enums.Billing;
@@ -53,6 +54,9 @@ public class RestaurantDbContext : DbContext
     public DbSet<RestaurantSettings> RestaurantSettings { get; set; }
     public DbSet<DailyNumberSequence> DailyNumberSequences { get; set; }
 
+    // ── Inventory ────────────────────────────────────────────────────────────
+    public DbSet<InventorySettingAudit> InventorySettingAudits { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -80,6 +84,7 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<BillAudit>().ToTable("bill_audits");
         modelBuilder.Entity<RestaurantSettings>().ToTable("restaurant_settings");
         modelBuilder.Entity<DailyNumberSequence>().ToTable("daily_number_sequences");
+        modelBuilder.Entity<InventorySettingAudit>().ToTable("inventory_setting_audits");
 
         modelBuilder.Entity<DailyNumberSequence>(entity =>
         {
@@ -104,6 +109,17 @@ public class RestaurantDbContext : DbContext
             entity.Property(s => s.CbeAccountNumber).HasMaxLength(30);
             entity.Property(s => s.AccountHolderName).HasMaxLength(120);
             entity.Property(s => s.PaymentQrUrl).HasMaxLength(400);
+            entity.Property(s => s.InventoryAdjustmentApprovalThreshold).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<InventorySettingAudit>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.SettingKey).IsRequired().HasMaxLength(80);
+            entity.Property(a => a.OldValue).HasMaxLength(200);
+            entity.Property(a => a.NewValue).HasMaxLength(200);
+            entity.Property(a => a.ChangedByUsername).IsRequired().HasMaxLength(120);
+            entity.HasIndex(a => a.ChangedAt);
         });
 
         modelBuilder.Entity<RestaurantTable>(entity =>

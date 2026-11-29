@@ -22,6 +22,9 @@ public class RestaurantSettingsDto
     public string? Cbe { get; init; }
     public string? AccountName { get; init; }
     public string? PaymentQr { get; init; }
+    public bool InventoryEnabled { get; init; }
+    public bool InventoryBlockNegativeStock { get; init; }
+    public decimal InventoryAdjustmentApprovalThreshold { get; init; }
 }
 
 public class UpdateRestaurantSettingsRequest
@@ -70,4 +73,16 @@ public class UpdateRestaurantSettingsRequest
 
     [MaxLength(400)]
     public string? PaymentQr { get; set; }
+}
+
+/// <summary>SuperAdmin-controlled inventory configuration. Changes are audited with old/new values.</summary>
+public class UpdateInventorySettingsRequest
+{
+    public bool Enabled { get; set; }
+
+    public bool BlockNegativeStock { get; set; }
+
+    /// <summary>Value (quantity x unit cost) above which adjustments require approval. Zero approves nothing automatically.</summary>
+    [Range(0, 1000000000)]
+    public decimal ApprovalThreshold { get; set; }
 }

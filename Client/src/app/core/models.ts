@@ -479,6 +479,9 @@ export interface Settings {
   cbe: string;
   accountName: string;
   paymentQr: string;
+  inventoryEnabled: boolean;
+  inventoryBlockNegativeStock: boolean;
+  inventoryAdjustmentApprovalThreshold: number;
 }
 
 export interface BankReachabilityItem {
@@ -527,6 +530,9 @@ export const DEFAULT_SETTINGS: Settings = {
   cbe: '',
   accountName: '',
   paymentQr: '',
+  inventoryEnabled: false,
+  inventoryBlockNegativeStock: false,
+  inventoryAdjustmentApprovalThreshold: 0,
 };
 
 export interface FinancialDailyPoint {

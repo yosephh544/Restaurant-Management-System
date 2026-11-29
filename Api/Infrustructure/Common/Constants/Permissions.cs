@@ -42,6 +42,19 @@ public static class Permissions
     public const string SettingsView = "settings.view";
     public const string SettingsManage = "settings.manage";
 
+    /// <summary>SuperAdmin-only toggle for inventory module configuration.</summary>
+    public const string SettingsInventoryManage = "settings.inventory.manage";
+
+    public const string InventoryView = "inventory.view";
+    public const string InventoryItemsManage = "inventory.items.manage";
+    public const string InventoryPurchase = "inventory.purchase";
+    public const string InventoryTransfer = "inventory.transfer";
+    public const string InventoryRecipesManage = "inventory.recipes.manage";
+    public const string InventoryWaste = "inventory.waste";
+    public const string InventoryAdjust = "inventory.adjust";
+    public const string InventoryApprove = "inventory.approve";
+    public const string InventoryReports = "inventory.reports";
+
     public const string TablesView = "tables.view";
     public const string TablesManage = "tables.manage";
     public const string BillsGenerate = "bills.generate";

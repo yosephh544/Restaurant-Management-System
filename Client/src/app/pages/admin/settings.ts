@@ -98,6 +98,73 @@ import { Icon } from '../../shared/icon';
           <div class="card">
             <div class="card-head">
               <div>
+                <div class="card-title">{{ 'Inventory' | t }}</div>
+                <div class="card-sub">{{ 'Optional stock, purchasing and recipe tracking' | t }}</div>
+              </div>
+              <span [class]="'pill no-dot ' + (form.inventoryEnabled ? 'pill-green' : 'pill-grey')">
+                {{ (form.inventoryEnabled ? 'Enabled' : 'Disabled') | t }}
+              </span>
+            </div>
+            <div class="card-pad stack">
+              <div class="between">
+                <span>
+                  <strong class="small">{{ 'Inventory module' | t }}</strong>
+                  <span class="hint" style="display: block">{{ 'Shows inventory menus and stock tracking. Off leaves the rest of the system unchanged.' | t }}</span>
+                </span>
+                <button
+                  class="switch"
+                  type="button"
+                  [class.on]="form.inventoryEnabled"
+                  [disabled]="!canManageInventory()"
+                  (click)="form.inventoryEnabled = !form.inventoryEnabled"
+                ><span></span></button>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="between">
+                <span>
+                  <strong class="small">{{ 'Block preparation on insufficient stock' | t }}</strong>
+                  <span class="hint" style="display: block">{{ 'When off, preparation continues and shortages are shown as warnings. When on, recipe ingredients must be sufficient before a ticket can start.' | t }}</span>
+                </span>
+                <button
+                  class="switch"
+                  type="button"
+                  [class.on]="form.inventoryBlockNegativeStock"
+                  [disabled]="!canManageInventory()"
+                  (click)="form.inventoryBlockNegativeStock = !form.inventoryBlockNegativeStock"
+                ><span></span></button>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="field">
+                <label class="label" for="inv-threshold">{{ 'Adjustment approval threshold (ETB)' | t }}</label>
+                <input
+                  id="inv-threshold"
+                  class="input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [disabled]="!canManageInventory()"
+                  [(ngModel)]="form.inventoryAdjustmentApprovalThreshold"
+                />
+                <span class="hint">{{ 'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.' | t }}</span>
+              </div>
+
+              @if (canManageInventory()) {
+                <button class="btn btn-secondary" type="button" [disabled]="inventoryBusy()" (click)="saveInventory()">
+                  <app-icon name="check" /> {{ inventoryBusy() ? ('Saving…' | t) : ('Save inventory settings' | t) }}
+                </button>
+              } @else {
+                <p class="tiny muted">{{ 'Only the super admin can change inventory settings.' | t }}</p>
+              }
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
                 <div class="card-title">{{ 'Tables' | t }}</div>
                 <div class="card-sub">{{ 'Waiters pick a table before creating an order' | t }}</div>
               </div>
@@ -288,11 +355,15 @@ export class SettingsPage {
   private readonly auth = inject(AuthService);
 
   protected readonly busy = signal(false);
+  protected readonly inventoryBusy = signal(false);
   protected readonly tableBusy = signal(false);
   protected readonly bankCheckBusy = signal(false);
   protected readonly bankCheck = signal<BankReachabilityResponse | null>(null);
   protected readonly bankCheckError = signal('');
   protected readonly isSuperAdmin = computed(() => this.auth.user()?.role === Role.SuperAdmin);
+  protected readonly canManageInventory = computed(
+    () => this.isSuperAdmin() && this.store.can('settings.inventory.manage'),
+  );
   protected readonly editingTableId = signal<string | null>(null);
   protected readonly editingTableNumber = signal('');
   protected readonly confirmOpen = signal(false);
@@ -339,6 +410,26 @@ export class SettingsPage {
     }
     this.form = { ...this.store.settings(), tipPresets: [...this.store.settings().tipPresets] };
     this.toast.show(translate('Settings saved'));
+  }
+
+  protected async saveInventory(): Promise<void> {
+    if (!this.canManageInventory()) return;
+    this.inventoryBusy.set(true);
+    const result = await this.store.saveInventorySettings({
+      enabled: this.form.inventoryEnabled,
+      blockNegativeStock: this.form.inventoryBlockNegativeStock,
+      approvalThreshold: Math.max(
+        0,
+        Math.round((Number(this.form.inventoryAdjustmentApprovalThreshold) || 0) * 100) / 100,
+      ),
+    });
+    this.inventoryBusy.set(false);
+    if (!result.ok) {
+      this.toast.show(result.error, 'error');
+      return;
+    }
+    this.form = { ...this.store.settings(), tipPresets: [...this.store.settings().tipPresets] };
+    this.toast.show(translate('Inventory settings saved'));
   }
 
   protected async checkBanks(): Promise<void> {

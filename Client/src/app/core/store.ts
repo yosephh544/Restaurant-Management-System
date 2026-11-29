@@ -389,6 +389,9 @@ interface SettingsDto {
   cbe?: string | null;
   accountName?: string | null;
   paymentQr?: string | null;
+  inventoryEnabled: boolean;
+  inventoryBlockNegativeStock: boolean;
+  inventoryAdjustmentApprovalThreshold: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -508,6 +511,9 @@ export class Store {
         cbe: dto.cbe ?? '',
         accountName: dto.accountName ?? '',
         paymentQr: dto.paymentQr ?? '',
+        inventoryEnabled: dto.inventoryEnabled,
+        inventoryBlockNegativeStock: dto.inventoryBlockNegativeStock,
+        inventoryAdjustmentApprovalThreshold: dto.inventoryAdjustmentApprovalThreshold,
       });
     });
   }
@@ -1336,7 +1342,26 @@ export class Store {
         cbe: saved.cbe ?? '',
         accountName: saved.accountName ?? '',
         paymentQr: saved.paymentQr ?? '',
+        inventoryEnabled: saved.inventoryEnabled,
+        inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
+        inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,
       });
+    });
+  }
+
+  async saveInventorySettings(values: {
+    enabled: boolean;
+    blockNegativeStock: boolean;
+    approvalThreshold: number;
+  }): Promise<Result> {
+    return await this.guard(async () => {
+      const saved = await this.api.patch<SettingsDto>('/settings/inventory', values);
+      this.settings.update((current) => ({
+        ...current,
+        inventoryEnabled: saved.inventoryEnabled,
+        inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
+        inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,
+      }));
     });
   }
 
