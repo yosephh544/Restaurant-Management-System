@@ -17,6 +17,7 @@ using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Inventory;
 using RestaurantManagement.Infrustructure.Models.Menu;
 using RestaurantManagement.Infrustructure.Models.Orders;
+using RestaurantManagement.Infrustructure.Models.Tenancy;
 using Xunit;
 
 namespace RestaurantManagement.Tests;
@@ -46,6 +47,8 @@ public class InventoryRecipeTests
             .UseInMemoryDatabase("InventoryRecipe_" + Guid.NewGuid().ToString("N")).Options);
 
         public Guid KilogramId { get; } = Guid.NewGuid();
+        public Guid RestaurantId { get; } = Guid.NewGuid();
+        public Guid BranchId { get; } = Guid.NewGuid();
         public Guid MainId { get; } = Guid.NewGuid();
         public Guid KitchenId { get; } = Guid.NewGuid();
         public Guid RiceId { get; } = Guid.NewGuid();
@@ -72,9 +75,20 @@ public class InventoryRecipeTests
             Settings = new RestaurantSettings
             {
                 Id = Guid.NewGuid(),
+                BranchId = BranchId,
                 InventoryEnabled = inventoryEnabled,
                 InventoryBlockNegativeStock = blockNegative
             };
+
+            Db.Restaurants.Add(new Restaurant
+            {
+                Id = RestaurantId, Name = "Test Restaurant", Slug = "test-restaurant",
+                IsActive = true, InventoryAllowed = true
+            });
+            Db.Branches.Add(new Branch
+            {
+                Id = BranchId, RestaurantId = RestaurantId, Name = "Main", Code = "MAIN", IsActive = true
+            });
 
             Db.UnitsOfMeasure.Add(new UnitOfMeasure
             {

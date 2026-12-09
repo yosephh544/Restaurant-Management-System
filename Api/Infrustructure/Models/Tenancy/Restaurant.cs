@@ -19,6 +19,14 @@ public class Restaurant
     public string? LogoUrl { get; set; }
     public string? CoverImageUrl { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// Platform kill switch for the inventory module. Branch-level inventory settings
+    /// only take effect while this is true, so the SuperAdmin can withdraw the module
+    /// from a restaurant without touching every branch.
+    /// </summary>
+    public bool InventoryAllowed { get; set; } = true;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 

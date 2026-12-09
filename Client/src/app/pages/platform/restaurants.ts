@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { assetUrl } from '../../core/api.config';
 import { Role, ROLE_LABEL, roleFrom } from '../../core/models';
+import type { BankReachabilityResponse } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
@@ -16,7 +17,24 @@ interface RestaurantSummary {
   country?: string | null;
   isActive: boolean;
   branchCount: number;
+  staffCount: number;
+  menuItemCount: number;
+  tableCount: number;
+  hasOwner: boolean;
+  inventoryAllowed: boolean;
+  onboardingCompleted: number;
+  onboardingTotal: number;
   createdAt: string;
+}
+
+interface Onboarding {
+  profileComplete: boolean;
+  hasBranch: boolean;
+  hasOwner: boolean;
+  hasMenu: boolean;
+  hasTables: boolean;
+  completed: number;
+  total: number;
 }
 
 interface RestaurantPhoto {
@@ -45,6 +63,7 @@ interface RestaurantDetail extends RestaurantSummary {
   email?: string | null;
   website?: string | null;
   address?: string | null;
+  onboarding: Onboarding;
   branches: Branch[];
   photos: RestaurantPhoto[];
 }
@@ -89,6 +108,7 @@ interface PlatformSettings {
   cbe?: string | null;
   accountName?: string | null;
   paymentQr?: string | null;
+  inventoryAllowed: boolean;
   inventoryEnabled: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
@@ -116,6 +136,9 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             </p>
           </div>
           <div class="head-actions">
+            <span class="pill no-dot pill-grey">
+              Setup {{ restaurant.onboarding.completed }}/{{ restaurant.onboarding.total }}
+            </span>
             <span [class]="'pill no-dot ' + (restaurant.isActive ? 'pill-green' : 'pill-red')">
               {{ restaurant.isActive ? 'Active' : 'Suspended' }}
             </span>
@@ -404,6 +427,37 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
         }
 
         @if (tab() === 'settings') {
+          <div class="card" style="margin-bottom: 16px">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Platform modules</div>
+                <div class="card-sub">Restaurant-wide capabilities. Branch switches only work while a module is available here.</div>
+              </div>
+              <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="saveModules()">
+                <app-icon name="check" /> Save modules
+              </button>
+            </div>
+            <div class="card-pad">
+              <div class="between">
+                <span>
+                  <strong class="small">Inventory module</strong>
+                  <span class="hint" style="display: block">Stock, purchasing, transfers and recipes for every branch.</span>
+                </span>
+                <button
+                  class="switch"
+                  type="button"
+                  [class.on]="moduleInventoryAllowed()"
+                  (click)="moduleInventoryAllowed.set(!moduleInventoryAllowed())"
+                ><span></span></button>
+              </div>
+              @if (!moduleInventoryAllowed()) {
+                <p class="hint" style="margin-top: 10px">
+                  Inventory is withdrawn for this restaurant. Branches cannot enable it until it is available again.
+                </p>
+              }
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head">
               <div>
@@ -417,11 +471,34 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                     <option [value]="branch.id">{{ branch.name }} ({{ branch.code }})</option>
                   }
                 </select>
+                @if (applyConfirm()) {
+                  <button class="btn btn-secondary" type="button" (click)="applyConfirm.set(false)">Cancel</button>
+                  <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="applyToAllBranches()">
+                    {{ busy() ? 'Applying…' : 'Confirm copy' }}
+                  </button>
+                } @else {
+                  <button
+                    class="btn btn-secondary"
+                    type="button"
+                    [disabled]="busy() || !settingsDraft || restaurant.branches.length < 2"
+                    (click)="applyConfirm.set(true)"
+                  >
+                    <app-icon name="transfer" /> Apply to all
+                  </button>
+                }
                 <button class="btn btn-primary" type="button" [disabled]="busy() || !settingsDraft" (click)="saveSettings()">
                   <app-icon name="check" /> Save settings
                 </button>
               </div>
             </div>
+
+            @if (applyConfirm()) {
+              <div class="card-pad" style="padding-bottom: 0">
+                <div class="pill pill-grey">
+                  Copy tax, payment, tip and inventory settings from this branch to every other branch? Their current values will be overwritten.
+                </div>
+              </div>
+            }
 
             @if (settingsDraft; as form) {
               <div class="card-pad">
@@ -511,11 +588,24 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                 <div class="between">
                   <span>
                     <strong class="small">Inventory module</strong>
-                    <span class="hint" style="display: block">Stock, purchasing, transfers and recipes for this branch.</span>
+                    <span class="hint" style="display: block">
+                      @if (moduleInventoryAllowed()) {
+                        Stock, purchasing, transfers and recipes for this branch.
+                      } @else {
+                        Disabled by the platform administrator for this restaurant.
+                      }
+                    </span>
                   </span>
-                  <button class="switch" type="button" [class.on]="form.inventoryEnabled" (click)="form.inventoryEnabled = !form.inventoryEnabled"><span></span></button>
+                  <button
+                    class="switch"
+                    type="button"
+                    [class.on]="form.inventoryEnabled && moduleInventoryAllowed()"
+                    [disabled]="!moduleInventoryAllowed()"
+                    [style.opacity]="moduleInventoryAllowed() ? 1 : 0.45"
+                    (click)="toggleBranchInventory(form)"
+                  ><span></span></button>
                 </div>
-                @if (form.inventoryEnabled) {
+                @if (form.inventoryEnabled && moduleInventoryAllowed()) {
                   <div class="grid grid-2" style="gap: 12px; margin-top: 12px">
                     <div class="between">
                       <span class="small">Block negative stock</span>
@@ -557,14 +647,81 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
           <div class="pill pill-red" style="margin-bottom: 14px">{{ error() }}</div>
         }
 
+        <div class="kpi-grid">
+          <div class="card kpi">
+            <span class="kpi-label">Restaurants</span>
+            <strong>{{ restaurants().length }}</strong>
+            <span class="hint">{{ kpis().active }} active · {{ restaurants().length - kpis().active }} suspended</span>
+          </div>
+          <div class="card kpi">
+            <span class="kpi-label">Branches</span>
+            <strong>{{ kpis().branches }}</strong>
+            <span class="hint">Across all tenants</span>
+          </div>
+          <div class="card kpi">
+            <span class="kpi-label">Staff accounts</span>
+            <strong>{{ kpis().staff }}</strong>
+            <span class="hint">{{ kpis().ownersMissing }} without an owner</span>
+          </div>
+          <div class="card kpi">
+            <span class="kpi-label">Onboarding</span>
+            <strong>{{ kpis().setupPending }}</strong>
+            <span class="hint">restaurant(s) still need setup</span>
+          </div>
+        </div>
+
+        <div class="list-toolbar">
+          <input
+            class="input"
+            placeholder="Search by name, slug or city"
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+          />
+          <div class="seg">
+            <button type="button" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">
+              All
+            </button>
+            <button type="button" [class.active]="statusFilter() === 'active'" (click)="statusFilter.set('active')">
+              Active
+            </button>
+            <button type="button" [class.active]="statusFilter() === 'suspended'" (click)="statusFilter.set('suspended')">
+              Suspended
+            </button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 16px">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Payment gateway health</div>
+              <div class="card-sub">Live reachability of Telebirr and CBE endpoints from the API host.</div>
+            </div>
+            <button class="btn btn-secondary" type="button" [disabled]="bankBusy()" (click)="checkBanks()">
+              <app-icon name="card" /> {{ bankBusy() ? 'Checking…' : 'Check now' }}
+            </button>
+          </div>
+          <div class="card-pad bank-row">
+            @if (bankCheck(); as result) {
+              @for (bank of result.banks; track bank.bank) {
+                <span [class]="'pill no-dot ' + (bank.reachable ? 'pill-green' : 'pill-red')">
+                  {{ bank.bank }} · {{ bank.reachable ? 'up' : 'down' }} · {{ bank.elapsedMs }} ms
+                </span>
+              }
+              <span class="hint">Checked {{ checkedLabel() }}</span>
+            } @else {
+              <span class="hint">Not checked in this session. Run a check before troubleshooting a restaurant payment failure.</span>
+            }
+          </div>
+        </div>
+
         @if (loading()) {
           <div class="empty">
             <app-icon name="clock" />
             <strong>Loading restaurants…</strong>
           </div>
-        } @else if (restaurants().length) {
+        } @else if (filteredRestaurants().length) {
           <div class="restaurant-grid">
-            @for (restaurant of restaurants(); track restaurant.id) {
+            @for (restaurant of filteredRestaurants(); track restaurant.id) {
               <button class="restaurant-card" type="button" (click)="openDetail(restaurant)">
                 <span class="restaurant-cover">
                   @if (restaurant.coverImageUrl) {
@@ -588,10 +745,37 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                       {{ restaurant.isActive ? 'Active' : 'Suspended' }}
                     </span>
                     <span class="pill no-dot pill-grey">{{ restaurant.branchCount }} branch(es)</span>
+                    @if (!restaurant.hasOwner) {
+                      <span class="pill no-dot pill-red">No owner</span>
+                    }
+                    @if (!restaurant.inventoryAllowed) {
+                      <span class="pill no-dot pill-grey">Inventory off</span>
+                    }
+                  </span>
+                  <span class="restaurant-stats">
+                    <span><strong>{{ restaurant.staffCount }}</strong> staff</span>
+                    <span><strong>{{ restaurant.menuItemCount }}</strong> dishes</span>
+                    <span><strong>{{ restaurant.tableCount }}</strong> tables</span>
+                  </span>
+                  <span class="onboard">
+                    <span class="onboard-bar">
+                      <span class="onboard-fill" [style.width.%]="setupPercent(restaurant)"></span>
+                    </span>
+                    <span class="hint">Setup {{ restaurant.onboardingCompleted }}/{{ restaurant.onboardingTotal }}</span>
                   </span>
                 </span>
               </button>
             }
+          </div>
+        } @else if (restaurants().length) {
+          <div class="card">
+            <div class="card-pad">
+              <div class="empty">
+                <app-icon name="search" />
+                <strong>No restaurants match</strong>
+                <p>Try a different search term or status filter.</p>
+              </div>
+            </div>
           </div>
         } @else {
           <div class="card">
@@ -971,6 +1155,80 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
         opacity: 0.6;
         pointer-events: none;
       }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .kpi {
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .kpi strong {
+        font-size: 26px;
+        line-height: 1.1;
+      }
+      .kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .list-toolbar {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .list-toolbar .input {
+        flex: 1;
+        min-width: 200px;
+      }
+      .restaurant-stats {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .restaurant-stats strong {
+        color: var(--text);
+      }
+      .onboard {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .onboard-bar {
+        flex: 1;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .onboard-fill {
+        display: block;
+        height: 100%;
+        border-radius: 999px;
+        background: var(--brand);
+        transition: width 0.25s ease;
+      }
+      .switch[disabled] {
+        cursor: not-allowed;
+      }
+      .bank-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
       @media (max-width: 720px) {
         .settings-split {
           grid-template-columns: 1fr;
@@ -988,6 +1246,42 @@ export class PlatformRestaurantsPage implements OnInit {
   protected readonly restaurants = signal<RestaurantSummary[]>([]);
   protected readonly selected = signal<RestaurantDetail | null>(null);
   protected readonly branches = computed(() => this.selected()?.branches ?? []);
+  protected readonly query = signal('');
+  protected readonly statusFilter = signal<'all' | 'active' | 'suspended'>('all');
+  protected readonly moduleInventoryAllowed = signal(true);
+  protected readonly applyConfirm = signal(false);
+  protected readonly filteredRestaurants = computed(() => {
+    const term = this.query().trim().toLowerCase();
+    const status = this.statusFilter();
+    return this.restaurants().filter((restaurant) => {
+      if (status === 'active' && !restaurant.isActive) return false;
+      if (status === 'suspended' && restaurant.isActive) return false;
+      if (!term) return true;
+      return (
+        restaurant.name.toLowerCase().includes(term) ||
+        restaurant.slug.toLowerCase().includes(term) ||
+        (restaurant.city ?? '').toLowerCase().includes(term)
+      );
+    });
+  });
+  protected readonly kpis = computed(() => {
+    const list = this.restaurants();
+    return {
+      active: list.filter((restaurant) => restaurant.isActive).length,
+      branches: list.reduce((total, restaurant) => total + restaurant.branchCount, 0),
+      staff: list.reduce((total, restaurant) => total + restaurant.staffCount, 0),
+      ownersMissing: list.filter((restaurant) => !restaurant.hasOwner).length,
+      setupPending: list.filter((restaurant) => restaurant.onboardingCompleted < restaurant.onboardingTotal).length,
+    };
+  });
+  protected readonly bankCheck = signal<BankReachabilityResponse | null>(null);
+  protected readonly bankBusy = signal(false);
+  protected readonly checkedLabel = computed(() => {
+    const result = this.bankCheck();
+    if (!result) return '';
+    const checked = new Date(result.checkedAt);
+    return Number.isNaN(checked.getTime()) ? result.checkedAt : checked.toLocaleTimeString();
+  });
   protected readonly tab = signal<PlatformTab>('profile');
   protected readonly team = signal<PlatformUser[]>([]);
   protected readonly userShifts = signal<ShiftOption[]>([]);
@@ -1091,6 +1385,8 @@ export class PlatformRestaurantsPage implements OnInit {
 
   private applyDetail(detail: RestaurantDetail): void {
     this.selected.set(detail);
+    this.moduleInventoryAllowed.set(detail.inventoryAllowed);
+    this.applyConfirm.set(false);
     this.profile = {
       name: detail.name,
       slug: detail.slug,
@@ -1181,8 +1477,7 @@ export class PlatformRestaurantsPage implements OnInit {
     }
   }
 
-  protected async toggleRestaurant(restaurant: RestaurantSummary | RestaurantDetail): Promise<void> {
-    this.busy.set(true);
+  protected async toggleRestaurant(restaurant: RestaurantSummary | RestaurantDetail): Promise<void> {    this.busy.set(true);
     try {
       const updated = await this.api.patch<RestaurantDetail>(
         `/platform/restaurants/${restaurant.id}/status`,
@@ -1221,6 +1516,49 @@ export class PlatformRestaurantsPage implements OnInit {
       this.applyDetail(updated);
       await this.loadRestaurants();
       this.toast.notify({ message: 'Brand profile saved.', tone: 'success' });
+    } catch (error) {
+      this.toast.notify({ message: this.api.message(error), tone: 'error' });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected setupPercent(restaurant: RestaurantSummary): number {
+    const total = restaurant.onboardingTotal || 1;
+    return Math.round((restaurant.onboardingCompleted / total) * 100);
+  }
+
+  protected async checkBanks(): Promise<void> {
+    this.bankBusy.set(true);
+    try {
+      this.bankCheck.set(await this.api.get<BankReachabilityResponse>('/diagnostics/banks'));
+    } catch (error) {
+      this.toast.notify({ message: this.api.message(error), tone: 'error' });
+    } finally {
+      this.bankBusy.set(false);
+    }
+  }
+
+  protected async saveModules(): Promise<void> {
+    const restaurant = this.selected();
+    if (!restaurant) return;
+    this.busy.set(true);
+    try {
+      const updated = await this.api.patch<RestaurantDetail>(`/platform/restaurants/${restaurant.id}/modules`, {
+        inventoryAllowed: this.moduleInventoryAllowed(),
+      });
+      // Keep the brand profile form untouched; only the tenant snapshot changes.
+      this.selected.set(updated);
+      this.moduleInventoryAllowed.set(updated.inventoryAllowed);
+      this.applyConfirm.set(false);
+      await this.loadRestaurants();
+      if (this.settingsBranchId) await this.onSettingsBranchChange(this.settingsBranchId);
+      this.toast.notify({
+        message: this.moduleInventoryAllowed()
+          ? 'Inventory module enabled for this restaurant.'
+          : 'Inventory module withdrawn for this restaurant.',
+        tone: 'success',
+      });
     } catch (error) {
       this.toast.notify({ message: this.api.message(error), tone: 'error' });
     } finally {
@@ -1546,6 +1884,7 @@ export class PlatformRestaurantsPage implements OnInit {
 
     this.settingsBranchId = branchId;
     this.settingsDraft = null;
+    this.applyConfirm.set(false);
     this.busy.set(true);
     try {
       const form = await this.api.get<PlatformSettings>(
@@ -1553,6 +1892,34 @@ export class PlatformRestaurantsPage implements OnInit {
       );
       this.settingsDraft = form;
       this.tipPresetsText = (form.tipPresets ?? []).join(', ');
+    } catch (error) {
+      this.toast.notify({ message: this.api.message(error), tone: 'error' });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected toggleBranchInventory(form: PlatformSettings): void {
+    if (!this.moduleInventoryAllowed()) return;
+    form.inventoryEnabled = !form.inventoryEnabled;
+  }
+
+  protected async applyToAllBranches(): Promise<void> {
+    const restaurant = this.selected();
+    if (!restaurant || !this.settingsBranchId) return;
+    this.busy.set(true);
+    try {
+      const result = await this.api.post<{ branchesUpdated: number }>(
+        `/platform/restaurants/${restaurant.id}/branches/${this.settingsBranchId}/settings/apply-to-all`,
+      );
+      this.applyConfirm.set(false);
+      await this.refreshDetail();
+      this.toast.notify({
+        message: result.branchesUpdated
+          ? `Settings applied to ${result.branchesUpdated} other branch(es).`
+          : 'This is the only branch; nothing to copy.',
+        tone: result.branchesUpdated ? 'success' : 'warning',
+      });
     } catch (error) {
       this.toast.notify({ message: this.api.message(error), tone: 'error' });
     } finally {
@@ -1589,14 +1956,16 @@ export class PlatformRestaurantsPage implements OnInit {
           paymentQr: form.paymentQr || null,
         },
       );
-      await this.api.patch(
-        `/platform/restaurants/${restaurant.id}/branches/${this.settingsBranchId}/settings/inventory`,
-        {
-          enabled: form.inventoryEnabled,
-          blockNegativeStock: form.inventoryBlockNegativeStock,
-          approvalThreshold: Number(form.inventoryAdjustmentApprovalThreshold) || 0,
-        },
-      );
+      if (this.moduleInventoryAllowed()) {
+        await this.api.patch(
+          `/platform/restaurants/${restaurant.id}/branches/${this.settingsBranchId}/settings/inventory`,
+          {
+            enabled: form.inventoryEnabled,
+            blockNegativeStock: form.inventoryBlockNegativeStock,
+            approvalThreshold: Number(form.inventoryAdjustmentApprovalThreshold) || 0,
+          },
+        );
+      }
       await this.onSettingsBranchChange(this.settingsBranchId);
       this.toast.notify({ message: 'Branch settings saved.', tone: 'success' });
     } catch (error) {

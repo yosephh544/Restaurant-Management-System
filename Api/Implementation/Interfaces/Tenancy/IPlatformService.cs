@@ -11,6 +11,7 @@ public interface IPlatformService
     Task<RestaurantDetailDto> CreateRestaurantAsync(CreateRestaurantRequest request, CancellationToken ct = default);
     Task<RestaurantDetailDto> UpdateRestaurantAsync(Guid restaurantId, UpdateRestaurantRequest request, CancellationToken ct = default);
     Task<RestaurantDetailDto> SetRestaurantStatusAsync(Guid restaurantId, bool isActive, CancellationToken ct = default);
+    Task<RestaurantDetailDto> SetRestaurantModulesAsync(Guid restaurantId, UpdateRestaurantModulesRequest request, CancellationToken ct = default);
     Task<RestaurantDetailDto> SetBrandImageAsync(Guid restaurantId, RestaurantBrandImage image, string? url, CancellationToken ct = default);
 
     Task<RestaurantPhotoDto> AddPhotoAsync(Guid restaurantId, CreateRestaurantPhotoRequest request, CancellationToken ct = default);
@@ -21,4 +22,7 @@ public interface IPlatformService
     Task<BranchDto> CreateBranchAsync(Guid restaurantId, CreateBranchRequest request, CancellationToken ct = default);
     Task<BranchDto> UpdateBranchAsync(Guid restaurantId, Guid branchId, UpdateBranchRequest request, CancellationToken ct = default);
     Task<BranchDto> SetBranchStatusAsync(Guid restaurantId, Guid branchId, bool isActive, CancellationToken ct = default);
+
+    /// <summary>Copies one branch's operational settings to every other branch of the restaurant.</summary>
+    Task<int> CopyBranchSettingsAsync(Guid restaurantId, Guid sourceBranchId, CancellationToken ct = default);
 }

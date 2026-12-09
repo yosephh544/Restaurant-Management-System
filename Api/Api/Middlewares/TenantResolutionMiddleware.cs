@@ -47,6 +47,10 @@ public sealed class TenantResolutionMiddleware
         TenantContext tenant,
         RestaurantDbContext dbContext)
     {
+        // Platform routes must reach suspended tenants too, otherwise the SuperAdmin
+        // could never inspect or re-activate them.
+        var isPlatformRoute = context.Request.Path.StartsWithSegments("/api/v1/platform");
+
         var restaurantId = ReadGuidHeader(context, TenantHeaders.RestaurantId)
             ?? ReadRouteGuid(context, "restaurantId")
             ?? ReadGuidClaim(context.User, TenantClaimNames.RestaurantId);
@@ -78,12 +82,12 @@ public sealed class TenantResolutionMiddleware
 
         if (restaurantId is { } selectedRestaurant)
         {
-            var active = await dbContext.Restaurants
+            var allowed = await dbContext.Restaurants
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .AnyAsync(r => r.Id == selectedRestaurant && r.IsActive, context.RequestAborted);
+                .AnyAsync(r => r.Id == selectedRestaurant && (isPlatformRoute || r.IsActive), context.RequestAborted);
 
-            if (!active)
+            if (!allowed)
                 throw new ValidationException(TenantHeaders.RestaurantId,
                     "The selected restaurant does not exist or is inactive.");
         }

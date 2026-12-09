@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using RestaurantManagement.Api.Controllers.Common;
 using RestaurantManagement.Implementation.Dtos.Configuration;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
+using RestaurantManagement.Implementation.Interfaces.Tenancy;
 using RestaurantManagement.Infrustructure.Common.Constants;
 
 namespace RestaurantManagement.Api.Controllers.Platform;
@@ -17,10 +18,12 @@ namespace RestaurantManagement.Api.Controllers.Platform;
 public class PlatformSettingsController : ApiControllerBase
 {
     private readonly ISettingsService _settingsService;
+    private readonly IPlatformService _platformService;
 
-    public PlatformSettingsController(ISettingsService settingsService)
+    public PlatformSettingsController(ISettingsService settingsService, IPlatformService platformService)
     {
         _settingsService = settingsService;
+        _platformService = platformService;
     }
 
     [HttpGet]
@@ -37,4 +40,18 @@ public class PlatformSettingsController : ApiControllerBase
         CancellationToken ct)
         => OkResponse(await _settingsService.UpdateInventorySettingsAsync(request, ct),
             "Inventory settings updated successfully.");
+
+    /// <summary>Copies this branch's tax, payment, tip and inventory settings to every other branch.</summary>
+    [HttpPost("apply-to-all")]
+    public async Task<IActionResult> ApplyToAllBranches(
+        [FromRoute] Guid restaurantId,
+        [FromRoute] Guid branchId,
+        CancellationToken ct)
+    {
+        var updated = await _platformService.CopyBranchSettingsAsync(restaurantId, branchId, ct);
+        return OkResponse(new { branchesUpdated = updated },
+            updated == 0
+                ? "This is the only branch; nothing to copy."
+                : $"Settings applied to {updated} other branch(es).");
+    }
 }

@@ -150,6 +150,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(r => r.LogoUrl).HasMaxLength(400);
             entity.Property(r => r.CoverImageUrl).HasMaxLength(400);
             entity.Property(r => r.IsActive).HasDefaultValue(true);
+            entity.Property(r => r.InventoryAllowed).HasDefaultValue(true);
             entity.Property(r => r.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
             entity.HasMany(r => r.Branches).WithOne(b => b.Restaurant!)
                 .HasForeignKey(b => b.RestaurantId).OnDelete(DeleteBehavior.Restrict);

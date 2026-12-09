@@ -106,6 +106,14 @@ public class SettingsService : ISettingsService
         var actorId = _currentUserService.UserId
             ?? throw new UnauthorizedException("Administrator identity could not be verified from token.");
 
+        var branding = await LoadBrandingAsync(ct);
+        if (request.Enabled && branding.Restaurant is { InventoryAllowed: false })
+        {
+            throw new ValidationException(
+                "Enabled",
+                "The inventory module is disabled for this restaurant by the platform administrator.");
+        }
+
         var settings = await _dbContext.RestaurantSettings.FirstOrDefaultAsync(ct);
         if (settings is null)
         {
@@ -153,7 +161,6 @@ public class SettingsService : ISettingsService
         settings.UpdatedAt = now;
 
         await _dbContext.SaveChangesAsync(ct);
-        var branding = await LoadBrandingAsync(ct);
         return Map(settings, branding, includeSensitive: true);
     }
 
@@ -218,6 +225,7 @@ public class SettingsService : ISettingsService
         Cbe = settings.CbeAccountNumber,
         AccountName = settings.AccountHolderName,
         PaymentQr = settings.PaymentQrUrl,
+        InventoryAllowed = branding.Restaurant?.InventoryAllowed ?? true,
         InventoryEnabled = settings.InventoryEnabled,
         InventoryBlockNegativeStock = settings.InventoryBlockNegativeStock,
         InventoryAdjustmentApprovalThreshold = settings.InventoryAdjustmentApprovalThreshold

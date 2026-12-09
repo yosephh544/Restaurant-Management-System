@@ -59,8 +59,8 @@ interface BranchOption {
             }
           </span>
           <span class="brand-text">
-            <strong>{{ settings().restaurant }}</strong>
-            <span>{{ 'Restaurant Management System' | t }}</span>
+            <strong>{{ isPlatform() ? 'Platform console' : settings().restaurant }}</strong>
+            <span>{{ isPlatform() ? 'All restaurants' : ('Restaurant Management System' | t) }}</span>
           </span>
         </a>
 
@@ -105,6 +105,7 @@ interface BranchOption {
             <app-icon name="menu" />
           </button>
 
+          @if (!isPlatform()) {
           <div class="branch-wrap">
             @if (canSwitchBranch()) {
               <button
@@ -154,6 +155,7 @@ interface BranchOption {
               </div>
             }
           </div>
+          }
 
           <div class="top-right">
             @if (store.myShift(); as shift) {
@@ -311,6 +313,11 @@ export class Shell implements OnDestroy {
     () => this.auth.branchId() ?? this.settings().branchId ?? null,
   );
   protected readonly canSwitchBranch = computed(() => this.user()?.role === Role.Owner);
+  protected readonly isPlatform = computed(() => this.user()?.role === Role.SuperAdmin);
+  protected readonly inventoryActive = computed(() => {
+    const settings = this.settings();
+    return settings.inventoryEnabled && settings.inventoryAllowed;
+  });
 
   protected readonly today = computed(() =>
     new Date().toLocaleDateString(this.i18n.lang() === 'am' ? 'am-ET' : 'en-US', {
@@ -331,6 +338,9 @@ export class Shell implements OnDestroy {
   }
 
   private async bootstrap(): Promise<void> {
+    // Platform operators are not bound to a tenant, so there is nothing to refresh.
+    if (this.isPlatform()) return;
+
     await this.store.refreshAll();
     if (this.auth.isAuthed()) {
       this.notifications.start();
@@ -457,7 +467,7 @@ export class Shell implements OnDestroy {
       { label: t('Audit Log'), path: '/manager/audit', icon: 'clock' },
       { label: t('Menu'), path: '/manager/menu', icon: 'utensils' },
     ];
-    if (this.store.settings().inventoryEnabled && this.store.can(InventoryPermissions.view))
+    if (this.inventoryActive() && this.store.can(InventoryPermissions.view))
       items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag' });
     return [{ label: t('Workspace'), items }];
   });
@@ -491,7 +501,7 @@ export class Shell implements OnDestroy {
       { label: t('Reports'), path: '/manager/reports', icon: 'chart' },
     ];
 
-    if (this.store.settings().inventoryEnabled && this.store.can(InventoryPermissions.view)) {
+    if (this.inventoryActive() && this.store.can(InventoryPermissions.view)) {
       sections.push({
         label: t('Inventory'),
         path: '/inventory/items',
@@ -522,7 +532,7 @@ export class Shell implements OnDestroy {
   });
 
   protected readonly inventorySection = computed<NavSection | undefined>(() => {
-    if (!this.store.settings().inventoryEnabled || !this.store.can(InventoryPermissions.view)) return undefined;
+    if (!this.inventoryActive() || !this.store.can(InventoryPermissions.view)) return undefined;
     const t = (key: string) => this.i18n.t(key);
     return {
       label: t('Inventory'),

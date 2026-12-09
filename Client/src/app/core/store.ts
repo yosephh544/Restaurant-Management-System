@@ -409,6 +409,7 @@ interface SettingsDto {
   cbe?: string | null;
   accountName?: string | null;
   paymentQr?: string | null;
+  inventoryAllowed: boolean;
   inventoryEnabled: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
@@ -546,6 +547,7 @@ export class Store {
         cbe: dto.cbe ?? '',
         accountName: dto.accountName ?? '',
         paymentQr: dto.paymentQr ?? '',
+        inventoryAllowed: dto.inventoryAllowed,
         inventoryEnabled: dto.inventoryEnabled,
         inventoryBlockNegativeStock: dto.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: dto.inventoryAdjustmentApprovalThreshold,
@@ -1533,6 +1535,7 @@ export class Store {
         cbe: saved.cbe ?? '',
         accountName: saved.accountName ?? '',
         paymentQr: saved.paymentQr ?? '',
+        inventoryAllowed: saved.inventoryAllowed,
         inventoryEnabled: saved.inventoryEnabled,
         inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,
@@ -1549,6 +1552,7 @@ export class Store {
       const saved = await this.api.patch<SettingsDto>('/settings/inventory', values);
       this.settings.update((current) => ({
         ...current,
+        inventoryAllowed: saved.inventoryAllowed,
         inventoryEnabled: saved.inventoryEnabled,
         inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,

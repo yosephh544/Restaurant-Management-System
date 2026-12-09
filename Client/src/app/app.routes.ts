@@ -122,7 +122,7 @@ export const routes: Routes = [
       {
         path: 'cashier',
         canActivate: [roleGuard],
-        data: { roles: [Role.Cashier, Role.Manager, Role.Owner, Role.SuperAdmin] },
+        data: { roles: [Role.Cashier, Role.Manager, Role.Owner] },
         children: [
           {
             path: 'bills',
@@ -155,7 +155,7 @@ export const routes: Routes = [
       {
         path: 'manager',
         canActivate: [roleGuard],
-        data: { roles: [Role.Manager, Role.Owner, Role.SuperAdmin] },
+        data: { roles: [Role.Manager, Role.Owner] },
         children: [
           {
             path: '',
@@ -202,7 +202,7 @@ export const routes: Routes = [
       {
         path: 'inventory',
         canActivate: [roleGuard],
-        data: { roles: [Role.Manager, Role.Owner, Role.SuperAdmin, Role.Storekeeper] },
+        data: { roles: [Role.Manager, Role.Owner, Role.Storekeeper] },
         children: [
           {
             path: 'items',
@@ -255,7 +255,7 @@ export const routes: Routes = [
       {
         path: 'admin',
         canActivate: [roleGuard],
-        data: { roles: [Role.Owner, Role.SuperAdmin] },
+        data: { roles: [Role.Owner] },
         children: [
           {
             path: 'users',

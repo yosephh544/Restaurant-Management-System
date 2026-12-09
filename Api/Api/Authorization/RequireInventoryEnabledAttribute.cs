@@ -24,10 +24,27 @@ public sealed class InventoryEnabledFilter : IAsyncActionFilter
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var enabled = await _db.RestaurantSettings
+        var ct = context.HttpContext.RequestAborted;
+        var settings = await _db.RestaurantSettings
             .AsNoTracking()
-            .Select(s => s.InventoryEnabled)
-            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+            .Select(s => new { s.BranchId, s.InventoryEnabled })
+            .FirstOrDefaultAsync(ct);
+
+        var enabled = false;
+        if (settings is { InventoryEnabled: true })
+        {
+            // The branch switch only applies while the SuperAdmin keeps the module
+            // available to the restaurant.
+            enabled = await _db.Branches
+                .IgnoreQueryFilters()
+                .Where(b => b.Id == settings.BranchId)
+                .Join(
+                    _db.Restaurants.IgnoreQueryFilters(),
+                    branch => branch.RestaurantId,
+                    restaurant => restaurant.Id,
+                    (_, restaurant) => restaurant.InventoryAllowed)
+                .FirstOrDefaultAsync(ct);
+        }
 
         if (!enabled)
         {

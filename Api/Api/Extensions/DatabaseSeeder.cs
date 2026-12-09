@@ -269,9 +269,30 @@ public static class DatabaseSeeder
             user.UpdatedAt = DateTime.UtcNow;
         }
 
+        // The platform SuperAdmin is deliberately tenant-free. Older deployments
+        // attached every user to the default tenant, so detach administrators that
+        // were captured by the backfill.
+        var capturedAdmins = await db.Users
+            .IgnoreQueryFilters()
+            .Where(u => (u.RestaurantId != null || u.BranchId != null) &&
+                (u.RoleEntity != null
+                    ? u.RoleEntity.Name == Roles.SuperAdmin
+                    : u.Role == UserRole.SuperAdmin))
+            .ToListAsync(ct);
+
+        foreach (var admin in capturedAdmins)
+        {
+            admin.RestaurantId = null;
+            admin.BranchId = null;
+            admin.UpdatedAt = DateTime.UtcNow;
+        }
+
         var tenantless = await db.Users
             .IgnoreQueryFilters()
-            .Where(u => u.RestaurantId == null)
+            .Where(u => u.RestaurantId == null &&
+                (u.RoleEntity != null
+                    ? u.RoleEntity.Name != Roles.SuperAdmin
+                    : u.Role != UserRole.SuperAdmin))
             .ToListAsync(ct);
 
         foreach (var user in tenantless)

@@ -30,6 +30,8 @@ public class RestaurantSettingsDto
     public string? Cbe { get; init; }
     public string? AccountName { get; init; }
     public string? PaymentQr { get; init; }
+    /// <summary>Platform kill switch set by the SuperAdmin for the whole restaurant.</summary>
+    public bool InventoryAllowed { get; init; }
     public bool InventoryEnabled { get; init; }
     public bool InventoryBlockNegativeStock { get; init; }
     public decimal InventoryAdjustmentApprovalThreshold { get; init; }

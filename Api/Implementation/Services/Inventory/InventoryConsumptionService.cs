@@ -49,6 +49,19 @@ public class InventoryConsumptionService : IOrderInventoryService
         if (settings is null || !settings.InventoryEnabled)
             return;
 
+        var allowed = await _db.Branches
+            .IgnoreQueryFilters()
+            .Where(b => b.Id == settings.BranchId)
+            .Join(
+                _db.Restaurants.IgnoreQueryFilters(),
+                branch => branch.RestaurantId,
+                restaurant => restaurant.Id,
+                (_, restaurant) => restaurant.InventoryAllowed)
+            .FirstOrDefaultAsync(ct);
+
+        if (!allowed)
+            return;
+
         var menuItemIds = lines.Select(i => i.MenuItemId).Distinct().ToList();
         var recipe = await _db.MenuItemRecipeLines
             .AsNoTracking()

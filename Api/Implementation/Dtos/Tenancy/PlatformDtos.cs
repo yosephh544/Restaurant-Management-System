@@ -13,6 +13,13 @@ public class RestaurantSummaryDto
     public string? Country { get; init; }
     public bool IsActive { get; init; }
     public int BranchCount { get; init; }
+    public int StaffCount { get; init; }
+    public int MenuItemCount { get; init; }
+    public int TableCount { get; init; }
+    public bool HasOwner { get; init; }
+    public bool InventoryAllowed { get; init; }
+    public int OnboardingCompleted { get; init; }
+    public int OnboardingTotal { get; init; }
     public DateTime CreatedAt { get; init; }
 }
 
@@ -24,8 +31,26 @@ public class RestaurantDetailDto : RestaurantSummaryDto
     public string? Website { get; init; }
     public string? Address { get; init; }
     public DateTime? UpdatedAt { get; init; }
+    public OnboardingDto Onboarding { get; init; } = new();
     public List<BranchDto> Branches { get; init; } = new();
     public List<RestaurantPhotoDto> Photos { get; init; } = new();
+}
+
+/// <summary>Guided setup state so the SuperAdmin can see what a tenant still needs.</summary>
+public class OnboardingDto
+{
+    public bool ProfileComplete { get; init; }
+    public bool HasBranch { get; init; }
+    public bool HasOwner { get; init; }
+    public bool HasMenu { get; init; }
+    public bool HasTables { get; init; }
+    public int Completed { get; init; }
+    public int Total { get; init; } = 5;
+}
+
+public class UpdateRestaurantModulesRequest
+{
+    public bool InventoryAllowed { get; set; }
 }
 
 public class RestaurantPhotoDto

@@ -3,8 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Shifts;
 using RestaurantManagement.Implementation.Dtos.Tenancy;
 using RestaurantManagement.Implementation.Interfaces.Tenancy;
+using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
+using RestaurantManagement.Infrustructure.Enums.Identity;
+using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Tenancy;
 
 namespace RestaurantManagement.Implementation.Services.Tenancy;
@@ -20,30 +23,107 @@ public class PlatformService : IPlatformService
 
     public async Task<List<RestaurantSummaryDto>> GetRestaurantsAsync(CancellationToken ct = default)
     {
-        return await _dbContext.Restaurants
+        var restaurants = await _dbContext.Restaurants
             .IgnoreQueryFilters()
             .AsNoTracking()
             .OrderBy(r => r.Name)
-            .Select(r => new RestaurantSummaryDto
+            .ToListAsync(ct);
+
+        var branches = await _dbContext.Branches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Select(b => new { b.Id, b.RestaurantId })
+            .ToListAsync(ct);
+
+        var branchToRestaurant = branches.ToDictionary(b => b.Id, b => b.RestaurantId);
+        var branchCounts = branches
+            .GroupBy(b => b.RestaurantId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var staff = await _dbContext.Users
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(u => u.RestaurantId != null)
+            .Select(u => new
             {
-                Id = r.Id,
-                Name = r.Name,
-                Slug = r.Slug,
-                LogoUrl = r.LogoUrl,
-                CoverImageUrl = r.CoverImageUrl,
-                City = r.City,
-                Country = r.Country,
-                IsActive = r.IsActive,
-                BranchCount = r.Branches.Count,
-                CreatedAt = r.CreatedAt
+                RestaurantId = u.RestaurantId!.Value,
+                IsOwner = u.RoleEntity != null
+                    ? u.RoleEntity.Name == Roles.Owner
+                    : u.Role == UserRole.Owner
             })
             .ToListAsync(ct);
+
+        var staffSnapshots = staff
+            .GroupBy(s => s.RestaurantId)
+            .ToDictionary(
+                g => g.Key,
+                g => new StaffSnapshot(g.Count(), g.Any(s => s.IsOwner)));
+
+        var menuCounts = await _dbContext.MenuItems
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .GroupBy(m => m.RestaurantId)
+            .Select(g => new { RestaurantId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.RestaurantId, x => x.Count, ct);
+
+        var tableBranches = await _dbContext.RestaurantTables
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(t => t.IsActive)
+            .Select(t => t.BranchId)
+            .ToListAsync(ct);
+
+        var tableCounts = tableBranches
+            .Where(branchToRestaurant.ContainsKey)
+            .Select(id => branchToRestaurant[id])
+            .GroupBy(id => id)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        return restaurants.Select(restaurant =>
+        {
+            var staffCount = staffSnapshots.TryGetValue(restaurant.Id, out var snapshot) ? snapshot.Count : 0;
+            var hasOwner = staffSnapshots.TryGetValue(restaurant.Id, out var owners) && owners.HasOwner;
+            var branchCount = branchCounts.GetValueOrDefault(restaurant.Id);
+
+            return MapSummary(
+                restaurant,
+                branchCount,
+                staffCount,
+                hasOwner,
+                menuCounts.GetValueOrDefault(restaurant.Id),
+                tableCounts.GetValueOrDefault(restaurant.Id));
+        }).ToList();
     }
 
     public async Task<RestaurantDetailDto> GetRestaurantAsync(Guid restaurantId, CancellationToken ct = default)
     {
         var restaurant = await LoadRestaurantAsync(restaurantId, ct);
-        return Map(restaurant);
+
+        var staffCount = await _dbContext.Users
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .CountAsync(u => u.RestaurantId == restaurantId, ct);
+
+        var hasOwner = await _dbContext.Users
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .AnyAsync(u => u.RestaurantId == restaurantId &&
+                (u.RoleEntity != null ? u.RoleEntity.Name == Roles.Owner : u.Role == UserRole.Owner), ct);
+
+        var menuCount = await _dbContext.MenuItems
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .CountAsync(m => m.RestaurantId == restaurantId, ct);
+
+        var branchIds = restaurant.Branches.Select(b => b.Id).ToList();
+        var tableCount = branchIds.Count == 0
+            ? 0
+            : await _dbContext.RestaurantTables
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .CountAsync(t => t.IsActive && branchIds.Contains(t.BranchId), ct);
+
+        return Map(restaurant, staffCount, hasOwner, menuCount, tableCount);
     }
 
     public async Task<RestaurantDetailDto> CreateRestaurantAsync(CreateRestaurantRequest request, CancellationToken ct = default)
@@ -71,7 +151,7 @@ public class PlatformService : IPlatformService
 
         _dbContext.Restaurants.Add(restaurant);
         await _dbContext.SaveChangesAsync(ct);
-        return Map(restaurant);
+        return await GetRestaurantAsync(restaurant.Id, ct);
     }
 
     public async Task<RestaurantDetailDto> UpdateRestaurantAsync(
@@ -100,7 +180,7 @@ public class PlatformService : IPlatformService
 
         restaurant.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(ct);
-        return Map(restaurant);
+        return await GetRestaurantAsync(restaurantId, ct);
     }
 
     public async Task<RestaurantDetailDto> SetRestaurantStatusAsync(
@@ -112,7 +192,19 @@ public class PlatformService : IPlatformService
         restaurant.IsActive = isActive;
         restaurant.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(ct);
-        return Map(restaurant);
+        return await GetRestaurantAsync(restaurantId, ct);
+    }
+
+    public async Task<RestaurantDetailDto> SetRestaurantModulesAsync(
+        Guid restaurantId,
+        UpdateRestaurantModulesRequest request,
+        CancellationToken ct = default)
+    {
+        var restaurant = await LoadRestaurantAsync(restaurantId, ct);
+        restaurant.InventoryAllowed = request.InventoryAllowed;
+        restaurant.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(ct);
+        return await GetRestaurantAsync(restaurantId, ct);
     }
 
     public async Task<RestaurantDetailDto> SetBrandImageAsync(
@@ -131,7 +223,7 @@ public class PlatformService : IPlatformService
 
         restaurant.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(ct);
-        return Map(restaurant);
+        return await GetRestaurantAsync(restaurantId, ct);
     }
 
     public async Task<RestaurantPhotoDto> AddPhotoAsync(
@@ -216,7 +308,14 @@ public class PlatformService : IPlatformService
         CreateBranchRequest request,
         CancellationToken ct = default)
     {
-        await EnsureRestaurantExistsAsync(restaurantId, ct);
+        var restaurantName = await _dbContext.Restaurants
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(r => r.Id == restaurantId)
+            .Select(r => r.Name)
+            .FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Restaurant", restaurantId);
+
         var code = await EnsureUniqueCodeAsync(restaurantId, request.Code, null, ct);
 
         var branch = new Branch
@@ -234,8 +333,99 @@ public class PlatformService : IPlatformService
         };
 
         _dbContext.Branches.Add(branch);
+
+        // Give every new branch a settings row immediately so per-branch settings,
+        // inventory and receipt copy are ready before the branch opens.
+        _dbContext.RestaurantSettings.Add(new RestaurantSettings
+        {
+            Id = Guid.NewGuid(),
+            BranchId = branch.Id,
+            RestaurantName = restaurantName,
+            BranchName = branch.Name,
+            UpdatedAt = DateTime.UtcNow
+        });
+
         await _dbContext.SaveChangesAsync(ct);
         return Map(branch);
+    }
+
+    public async Task<int> CopyBranchSettingsAsync(
+        Guid restaurantId,
+        Guid sourceBranchId,
+        CancellationToken ct = default)
+    {
+        var branches = await _dbContext.Branches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(b => b.RestaurantId == restaurantId)
+            .ToListAsync(ct);
+
+        var sourceBranch = branches.FirstOrDefault(b => b.Id == sourceBranchId)
+            ?? throw new NotFoundException("Branch", sourceBranchId);
+
+        var source = await _dbContext.RestaurantSettings
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.BranchId == sourceBranchId, ct);
+
+        if (source is null)
+        {
+            var restaurantName = await _dbContext.Restaurants
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(r => r.Id == restaurantId)
+                .Select(r => r.Name)
+                .FirstAsync(ct);
+
+            source = new RestaurantSettings
+            {
+                RestaurantName = restaurantName,
+                BranchName = sourceBranch.Name
+            };
+        }
+
+        var targets = branches.Where(b => b.Id != sourceBranchId).ToList();
+        var targetIds = targets.Select(b => b.Id).ToList();
+
+        var existing = await _dbContext.RestaurantSettings
+            .IgnoreQueryFilters()
+            .Where(s => targetIds.Contains(s.BranchId))
+            .ToDictionaryAsync(s => s.BranchId, ct);
+
+        var now = DateTime.UtcNow;
+        foreach (var branch in targets)
+        {
+            if (!existing.TryGetValue(branch.Id, out var target))
+            {
+                target = new RestaurantSettings { Id = Guid.NewGuid(), BranchId = branch.Id };
+                _dbContext.RestaurantSettings.Add(target);
+            }
+
+            target.RestaurantName = source.RestaurantName;
+            target.BranchName = branch.Name;
+            target.Phone = source.Phone;
+            target.Address = source.Address;
+            target.TaxRate = source.TaxRate;
+            target.PricesIncludeTax = source.PricesIncludeTax;
+            target.ServiceCharge = source.ServiceCharge;
+            target.TakeawayFee = source.TakeawayFee;
+            target.TipPresetsCsv = source.TipPresetsCsv;
+            target.CashEnabled = source.CashEnabled;
+            target.QrEnabled = source.QrEnabled;
+            target.PhonePayEnabled = source.PhonePayEnabled;
+            target.WebhookSecret = source.WebhookSecret;
+            target.TelebirrNumber = source.TelebirrNumber;
+            target.CbeAccountNumber = source.CbeAccountNumber;
+            target.AccountHolderName = source.AccountHolderName;
+            target.PaymentQrUrl = source.PaymentQrUrl;
+            target.InventoryEnabled = source.InventoryEnabled;
+            target.InventoryBlockNegativeStock = source.InventoryBlockNegativeStock;
+            target.InventoryAdjustmentApprovalThreshold = source.InventoryAdjustmentApprovalThreshold;
+            target.UpdatedAt = now;
+        }
+
+        await _dbContext.SaveChangesAsync(ct);
+        return targets.Count;
     }
 
     public async Task<BranchDto> UpdateBranchAsync(
@@ -375,7 +565,62 @@ public class PlatformService : IPlatformService
         return slug.Length == 0 ? "restaurant" : slug;
     }
 
-    private static RestaurantDetailDto Map(Restaurant restaurant) => new()
+    private sealed record StaffSnapshot(int Count, bool HasOwner);
+
+    private static bool IsProfileComplete(Restaurant restaurant) =>
+        !string.IsNullOrWhiteSpace(restaurant.Phone) &&
+        !string.IsNullOrWhiteSpace(restaurant.Address) &&
+        !string.IsNullOrWhiteSpace(restaurant.City);
+
+    private static int CountOnboarding(
+        Restaurant restaurant,
+        int branchCount,
+        bool hasOwner,
+        int menuCount,
+        int tableCount)
+    {
+        var completed = 0;
+        if (IsProfileComplete(restaurant)) completed++;
+        if (branchCount > 0) completed++;
+        if (hasOwner) completed++;
+        if (menuCount > 0) completed++;
+        if (tableCount > 0) completed++;
+        return completed;
+    }
+
+    private static RestaurantSummaryDto MapSummary(
+        Restaurant restaurant,
+        int branchCount,
+        int staffCount,
+        bool hasOwner,
+        int menuCount,
+        int tableCount) => new()
+    {
+        Id = restaurant.Id,
+        Name = restaurant.Name,
+        Slug = restaurant.Slug,
+        LogoUrl = restaurant.LogoUrl,
+        CoverImageUrl = restaurant.CoverImageUrl,
+        City = restaurant.City,
+        Country = restaurant.Country,
+        IsActive = restaurant.IsActive,
+        InventoryAllowed = restaurant.InventoryAllowed,
+        BranchCount = branchCount,
+        StaffCount = staffCount,
+        HasOwner = hasOwner,
+        MenuItemCount = menuCount,
+        TableCount = tableCount,
+        OnboardingCompleted = CountOnboarding(restaurant, branchCount, hasOwner, menuCount, tableCount),
+        OnboardingTotal = 5,
+        CreatedAt = restaurant.CreatedAt
+    };
+
+    private static RestaurantDetailDto Map(
+        Restaurant restaurant,
+        int staffCount,
+        bool hasOwner,
+        int menuCount,
+        int tableCount) => new()
     {
         Id = restaurant.Id,
         Name = restaurant.Name,
@@ -390,9 +635,26 @@ public class PlatformService : IPlatformService
         LogoUrl = restaurant.LogoUrl,
         CoverImageUrl = restaurant.CoverImageUrl,
         IsActive = restaurant.IsActive,
+        InventoryAllowed = restaurant.InventoryAllowed,
         CreatedAt = restaurant.CreatedAt,
         UpdatedAt = restaurant.UpdatedAt,
         BranchCount = restaurant.Branches.Count,
+        StaffCount = staffCount,
+        HasOwner = hasOwner,
+        MenuItemCount = menuCount,
+        TableCount = tableCount,
+        OnboardingCompleted = CountOnboarding(restaurant, restaurant.Branches.Count, hasOwner, menuCount, tableCount),
+        OnboardingTotal = 5,
+        Onboarding = new OnboardingDto
+        {
+            ProfileComplete = IsProfileComplete(restaurant),
+            HasBranch = restaurant.Branches.Count > 0,
+            HasOwner = hasOwner,
+            HasMenu = menuCount > 0,
+            HasTables = tableCount > 0,
+            Completed = CountOnboarding(restaurant, restaurant.Branches.Count, hasOwner, menuCount, tableCount),
+            Total = 5
+        },
         Branches = restaurant.Branches
             .OrderBy(b => b.Name)
             .Select(Map)

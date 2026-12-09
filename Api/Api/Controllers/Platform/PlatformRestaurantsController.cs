@@ -56,6 +56,17 @@ public class PlatformRestaurantsController : ApiControllerBase
         => OkResponse(await _platformService.SetRestaurantStatusAsync(restaurantId, request.IsActive, ct),
             request.IsActive ? "Restaurant activated." : "Restaurant suspended.");
 
+    /// <summary>Enables or withdraws restaurant-wide modules such as inventory.</summary>
+    [HttpPatch("{restaurantId:guid}/modules")]
+    public async Task<IActionResult> SetModules(
+        [FromRoute] Guid restaurantId,
+        [FromBody] UpdateRestaurantModulesRequest request,
+        CancellationToken ct)
+        => OkResponse(await _platformService.SetRestaurantModulesAsync(restaurantId, request, ct),
+            request.InventoryAllowed
+                ? "Inventory module is now available to this restaurant."
+                : "Inventory module withdrawn from this restaurant.");
+
     /// <summary>Adds a gallery photo link to the restaurant profile.</summary>
     [HttpPost("{restaurantId:guid}/photos")]
     public async Task<IActionResult> AddPhoto(
