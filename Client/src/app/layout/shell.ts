@@ -3,13 +3,15 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService, ROLE_HOME } from '../core/auth.service';
+import { assetUrl } from '../core/api.config';
+import { ApiService } from '../core/api.service';
 import { I18nService, locale, TranslatePipe } from '../core/i18n';
 import { InventoryPermissions } from '../core/inventory';
 import { initials, MyShift, Role, ROLE_LABEL } from '../core/models';
 import { NotificationService } from '../core/notification.service';
 import { PasswordResetService } from '../core/password-reset.service';
 import { Store } from '../core/store';
-import { ToastTone } from '../core/toast.service';
+import { ToastService, ToastTone } from '../core/toast.service';
 import { Icon, IconName } from '../shared/icon';
 
 interface NavItem {
@@ -31,6 +33,13 @@ interface NavSection {
   tabs?: NavItem[];
 }
 
+interface BranchOption {
+  id: string;
+  name: string;
+  code: string;
+  isActive: boolean;
+}
+
 @Component({
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, TranslatePipe],
@@ -42,7 +51,13 @@ interface NavSection {
 
       <aside class="sidebar" [class.open]="mobileOpen()">
         <a class="sidebar-brand" [routerLink]="home()">
-          <span class="brand-mark"><app-icon name="logo" /></span>
+          <span class="brand-mark">
+            @if (brandLogo()) {
+              <img [src]="brandLogo()" alt="" />
+            } @else {
+              <app-icon name="logo" />
+            }
+          </span>
           <span class="brand-text">
             <strong>{{ settings().restaurant }}</strong>
             <span>{{ 'Restaurant Management System' | t }}</span>
@@ -90,10 +105,54 @@ interface NavSection {
             <app-icon name="menu" />
           </button>
 
-          <div class="branch-btn">
-            <app-icon name="table" />
-            <span class="branch-name">{{ settings().branch }}</span>
-            <app-icon class="chev" name="chevron-down" />
+          <div class="branch-wrap">
+            @if (canSwitchBranch()) {
+              <button
+                class="branch-btn clickable"
+                type="button"
+                (click)="toggleBranchMenu()"
+                [attr.aria-expanded]="branchMenu()"
+                [attr.aria-label]="'Switch branch' | t"
+              >
+                <app-icon name="table" />
+                <span class="branch-name">{{ settings().branch }}</span>
+                <app-icon class="chev" name="chevron-down" />
+              </button>
+
+              @if (branchMenu()) {
+                <div class="branch-menu">
+                  <div class="menu-top">
+                    <strong>{{ 'Switch branch' | t }}</strong>
+                    <span>{{ settings().restaurant }}</span>
+                  </div>
+                  @for (branch of branches(); track branch.id) {
+                    <button
+                      type="button"
+                      [class.current]="branch.id === activeBranchId()"
+                      [disabled]="switching()"
+                      (click)="chooseBranch(branch)"
+                    >
+                      <app-icon name="table" />
+                      <span class="branch-option">
+                        <strong>{{ branch.name }}</strong>
+                        <small>{{ branch.code }}</small>
+                      </span>
+                      @if (branch.id === activeBranchId()) {
+                        <app-icon name="check" />
+                      }
+                    </button>
+                  } @empty {
+                    <div class="branch-empty">{{ 'No other branches available.' | t }}</div>
+                  }
+                </div>
+              }
+            } @else {
+              <div class="branch-btn">
+                <app-icon name="table" />
+                <span class="branch-name">{{ settings().branch }}</span>
+                <app-icon class="chev" name="chevron-down" />
+              </div>
+            }
           </div>
 
           <div class="top-right">
@@ -229,6 +288,8 @@ interface NavSection {
 })
 export class Shell implements OnDestroy {
   private readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   protected readonly store = inject(Store);
   protected readonly i18n = inject(I18nService);
@@ -240,7 +301,16 @@ export class Shell implements OnDestroy {
   protected readonly mobileOpen = signal(false);
   protected readonly userMenu = signal(false);
   protected readonly notifyOpen = signal(false);
+  protected readonly branchMenu = signal(false);
+  protected readonly branches = signal<BranchOption[]>([]);
+  protected readonly switching = signal(false);
   protected readonly initials = initials;
+
+  protected readonly brandLogo = computed(() => assetUrl(this.settings().logoUrl) ?? null);
+  protected readonly activeBranchId = computed(
+    () => this.auth.branchId() ?? this.settings().branchId ?? null,
+  );
+  protected readonly canSwitchBranch = computed(() => this.user()?.role === Role.Owner);
 
   protected readonly today = computed(() =>
     new Date().toLocaleDateString(this.i18n.lang() === 'am' ? 'am-ET' : 'en-US', {
@@ -353,7 +423,16 @@ export class Shell implements OnDestroy {
       ];
     }
 
-    if (role === Role.Owner || role === Role.SuperAdmin) {
+    if (role === Role.SuperAdmin) {
+      return [
+        {
+          label: t('Platform'),
+          items: [{ label: t('Restaurants'), path: '/platform/restaurants', icon: 'home' }],
+        },
+      ];
+    }
+
+    if (role === Role.Owner) {
       return [
         {
           label: t('Workspace'),
@@ -472,7 +551,7 @@ export class Shell implements OnDestroy {
     const role = this.user()?.role;
     const inventory = this.inventorySection();
     if (inventory && this.currentUrl().startsWith('/inventory')) return inventory;
-    if (role !== Role.Owner && role !== Role.SuperAdmin) return undefined;
+    if (role !== Role.Owner) return undefined;
     return this.ownerSections().find((section) => section.tabs?.some((tab) => this.matches(tab.path)));
   });
 
@@ -484,7 +563,7 @@ export class Shell implements OnDestroy {
 
   protected isSectionActive(item: NavItem): boolean {
     const role = this.user()?.role;
-    if (role !== Role.Owner && role !== Role.SuperAdmin) return this.matches(item.path);
+    if (role !== Role.Owner) return this.matches(item.path);
     const section = this.ownerSections().find((entry) => (entry.tabs?.[0]?.path ?? entry.path) === item.path);
     if (!section) return this.matches(item.path);
     return this.matches(section.path) || (section.tabs ?? []).some((tab) => this.matches(tab.path));
@@ -508,6 +587,39 @@ export class Shell implements OnDestroy {
     const open = !this.notifyOpen();
     this.notifyOpen.set(open);
     if (open) this.notifications.markAllRead();
+  }
+
+  protected toggleBranchMenu(): void {
+    const open = !this.branchMenu();
+    this.branchMenu.set(open);
+    if (open) void this.loadBranches();
+  }
+
+  protected async chooseBranch(branch: BranchOption): Promise<void> {
+    this.branchMenu.set(false);
+    if (this.switching() || branch.id === this.activeBranchId()) return;
+
+    this.switching.set(true);
+    try {
+      const error = await this.auth.switchBranch(branch.id);
+      if (error) {
+        this.toast.notify({ message: error, tone: 'error' });
+        return;
+      }
+      this.store.reset();
+      await this.store.refreshAll();
+      this.toast.notify({ message: `Now working in ${branch.name}.`, tone: 'success' });
+    } finally {
+      this.switching.set(false);
+    }
+  }
+
+  private async loadBranches(): Promise<void> {
+    try {
+      this.branches.set(await this.api.get<BranchOption[]>('/branches'));
+    } catch (error) {
+      this.toast.notify({ message: this.api.message(error), tone: 'error' });
+    }
   }
 
   protected timeOf(at: number): string {
@@ -551,6 +663,9 @@ export class Shell implements OnDestroy {
     }
     if (!target.closest('.notify-wrap')) {
       this.notifyOpen.set(false);
+    }
+    if (!target.closest('.branch-wrap')) {
+      this.branchMenu.set(false);
     }
   }
 }

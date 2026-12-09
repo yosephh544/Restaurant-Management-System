@@ -1,9 +1,11 @@
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Orders;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
-public class DiningSession
+public class DiningSession : BranchScopedEntity
 {
     public Guid Id { get; set; }
     /// <summary>Null for takeaway sessions, which are not seated at a table.</summary>

@@ -1,6 +1,8 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
-public class BillAudit
+public class BillAudit : BranchScopedEntity
 {
     public Guid Id { get; set; }
     public Guid BillId { get; set; }

@@ -2,6 +2,8 @@ using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Billing;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Orders;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace RestaurantManagement.Infrustructure.Models.Orders;
 /// Decouples order_status (physical food preparation) from payment_status (ArifPay settlement)
 /// so kitchen and cashier see synchronized, accurate states simultaneously.
 /// </summary>
-public class Order
+public class Order : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

@@ -1,12 +1,14 @@
 using RestaurantManagement.Infrustructure.Enums.Inventory;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
 /// Immutable stock movement ledger. Every balance change is paired with a row here.
 /// Rows are never updated or deleted, preserving full movement history.
 /// </summary>
-public class StockTransaction
+public class StockTransaction : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

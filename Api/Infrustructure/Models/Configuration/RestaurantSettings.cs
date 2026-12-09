@@ -1,7 +1,9 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Configuration;
 
 /// <summary>Single-row restaurant configuration used by the dashboard, receipts and payment sheet.</summary>
-public class RestaurantSettings
+public class RestaurantSettings : BranchScopedEntity
 {
     public Guid Id { get; set; }
     public string RestaurantName { get; set; } = "Restaurant";

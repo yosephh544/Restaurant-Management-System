@@ -1,6 +1,8 @@
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Models.Identity;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Orders;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace RestaurantManagement.Infrustructure.Models.Orders;
 /// and responsible waiter, triggers automatic payment retraction, and tracks waiter recovery
 /// via replacement reorders. Supports both full-order and partial-item cancellations.
 /// </summary>
-public class OrderCancellation
+public class OrderCancellation : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

@@ -31,4 +31,7 @@ public class CreateUserRequest
 
     /// <summary>Default shifts for the staff member. Required for floor/kitchen roles, optional for Managers.</summary>
     public List<Guid> ShiftIds { get; set; } = new();
+
+    /// <summary>Branch the member belongs to. Defaults to the active branch.</summary>
+    public Guid? BranchId { get; set; }
 }

@@ -20,6 +20,8 @@ export interface Session {
   refreshToken: string;
   accessTokenExpiry: string;
   profile: ApiProfile;
+  restaurantId: string | null;
+  branchId: string | null;
 }
 
 const SESSION_KEY = 'rms.session';
@@ -32,6 +34,8 @@ export class SessionService {
   readonly permissions = computed(() => this.session()?.profile.permissions ?? []);
   readonly accessToken = computed(() => this.session()?.accessToken ?? null);
   readonly refreshToken = computed(() => this.session()?.refreshToken ?? null);
+  readonly restaurantId = computed(() => this.session()?.restaurantId ?? null);
+  readonly branchId = computed(() => this.session()?.branchId ?? null);
 
   readonly user = computed<StaffUser | null>(() => {
     const profile = this.profile();
@@ -64,6 +68,12 @@ export class SessionService {
     const current = this.session();
     if (!current) return;
     this.set({ ...current, accessToken, refreshToken, accessTokenExpiry });
+  }
+
+  updateTenant(restaurantId: string | null, branchId: string | null): void {
+    const current = this.session();
+    if (!current) return;
+    this.set({ ...current, restaurantId, branchId });
   }
 
   clear(): void {
@@ -103,6 +113,8 @@ export class SessionService {
         refreshToken: parsed.refreshToken,
         accessTokenExpiry: parsed.accessTokenExpiry ?? '',
         profile: parsed.profile,
+        restaurantId: parsed.restaurantId ?? null,
+        branchId: parsed.branchId ?? null,
       };
     } catch {
       return null;

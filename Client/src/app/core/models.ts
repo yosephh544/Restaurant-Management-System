@@ -463,6 +463,11 @@ export interface AuditEvent {
 }
 
 export interface Settings {
+  restaurantId: string;
+  branchId: string;
+  slug: string;
+  logoUrl: string;
+  coverImageUrl: string;
   restaurant: string;
   branch: string;
   phone: string;
@@ -514,6 +519,11 @@ export interface BankReachabilityResponse {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  restaurantId: '',
+  branchId: '',
+  slug: '',
+  logoUrl: '',
+  coverImageUrl: '',
   restaurant: 'Majete Corner',
   branch: '',
   phone: '',

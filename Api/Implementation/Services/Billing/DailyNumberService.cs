@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 
 namespace RestaurantManagement.Implementation.Services.Billing;
@@ -26,10 +27,12 @@ public class DailyNumberService : IDailyNumberService
     private const string TransferKind = "TRANSFER";
 
     private readonly RestaurantDbContext _db;
+    private readonly ITenantContext _tenant;
 
-    public DailyNumberService(RestaurantDbContext db)
+    public DailyNumberService(RestaurantDbContext db, ITenantContext tenant)
     {
         _db = db;
+        _tenant = tenant;
     }
 
     public Task<string> NextOrderNumberAsync(CancellationToken ct = default)
@@ -46,6 +49,9 @@ public class DailyNumberService : IDailyNumberService
 
     private async Task<string> NextAsync(string kind, string prefix, CancellationToken ct)
     {
+        if (_tenant.BranchId == Guid.Empty)
+            throw new InvalidOperationException("A branch must be selected before allocating daily numbers.");
+
         var day = DateTime.Now.ToString("yyMMdd");
 
         // MERGE ... OUTPUT is not composable SQL, so run it directly on the
@@ -62,13 +68,19 @@ public class DailyNumberService : IDailyNumberService
             await using var command = connection.CreateCommand();
             command.CommandText = """
                 MERGE [daily_number_sequences] AS target
-                USING (SELECT @kind AS Kind, @day AS DayKey) AS source
-                ON target.Kind = source.Kind AND target.DayKey = source.DayKey
+                USING (SELECT @branchId AS BranchId, @kind AS Kind, @day AS DayKey) AS source
+                ON target.BranchId = source.BranchId AND target.Kind = source.Kind AND target.DayKey = source.DayKey
                 WHEN MATCHED THEN UPDATE SET target.LastValue = target.LastValue + 1
-                WHEN NOT MATCHED THEN INSERT (Kind, DayKey, LastValue) VALUES (source.Kind, source.DayKey, 1)
+                WHEN NOT MATCHED THEN INSERT (BranchId, Kind, DayKey, LastValue)
+                    VALUES (source.BranchId, source.Kind, source.DayKey, 1)
                 OUTPUT inserted.LastValue;
                 """;
             command.Transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
+
+            var branchParam = command.CreateParameter();
+            branchParam.ParameterName = "@branchId";
+            branchParam.Value = _tenant.BranchId;
+            command.Parameters.Add(branchParam);
 
             var kindParam = command.CreateParameter();
             kindParam.ParameterName = "@kind";

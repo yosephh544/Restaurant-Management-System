@@ -240,6 +240,19 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'platform',
+        canActivate: [roleGuard],
+        data: { roles: [Role.SuperAdmin] },
+        children: [
+          {
+            path: 'restaurants',
+            title: 'Platform · Majete Corner',
+            loadComponent: () => import('./pages/platform/restaurants').then((m) => m.PlatformRestaurantsPage),
+          },
+          { path: '', pathMatch: 'full', redirectTo: 'restaurants' },
+        ],
+      },
+      {
         path: 'admin',
         canActivate: [roleGuard],
         data: { roles: [Role.Owner, Role.SuperAdmin] },

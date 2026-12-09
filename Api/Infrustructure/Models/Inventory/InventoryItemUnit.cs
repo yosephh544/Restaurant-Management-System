@@ -1,10 +1,12 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
 /// Item-specific conversion from a purchase/display unit to the item's base unit.
 /// Example: 1 bottle = 750 ml for whisky, while 1 bottle = 330 ml for beer.
 /// </summary>
-public class InventoryItemUnit
+public class InventoryItemUnit : RestaurantScopedEntity
 {
     public Guid Id { get; set; }
 

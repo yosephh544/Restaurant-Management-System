@@ -132,6 +132,7 @@ app.UseRateLimiter();
 app.UseCors("RmsPolicy");
 
 app.UseAuthentication();
+app.UseTenantResolution();
 app.UseAuthorization();
 
 app.MapControllers();

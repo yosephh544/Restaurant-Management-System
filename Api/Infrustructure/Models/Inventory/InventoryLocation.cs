@@ -1,10 +1,12 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
 /// Physical stock location. Seeded with Main Store and Kitchen; a Bar location can
 /// be added later without changing balances, since every balance is per location.
 /// </summary>
-public class InventoryLocation
+public class InventoryLocation : BranchScopedEntity
 {
     public Guid Id { get; set; }
     public string Code { get; set; } = default!;

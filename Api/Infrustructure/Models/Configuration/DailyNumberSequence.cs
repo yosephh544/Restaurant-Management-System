@@ -6,7 +6,10 @@ namespace RestaurantManagement.Infrustructure.Models.Configuration;
 /// </summary>
 public class DailyNumberSequence
 {
-    /// <summary>"ORDER" or "BILL".</summary>
+    /// <summary>Branch the counter belongs to; ticket numbering is per branch.</summary>
+    public Guid BranchId { get; set; }
+
+    /// <summary>"ORDER", "BILL", "PURCHASE" or "TRANSFER".</summary>
     public string Kind { get; set; } = default!;
 
     /// <summary>Local date key in yyMMdd form, e.g. "261122".</summary>

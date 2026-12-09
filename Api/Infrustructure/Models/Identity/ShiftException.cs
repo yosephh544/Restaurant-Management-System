@@ -1,5 +1,7 @@
 using RestaurantManagement.Infrustructure.Enums.Identity;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Identity;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace RestaurantManagement.Infrustructure.Models.Identity;
 /// shift for one day, while <see cref="ShiftExceptionKind.Extra"/> adds one
 /// (used when someone covers a colleague).
 /// </summary>
-public class ShiftException
+public class ShiftException : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

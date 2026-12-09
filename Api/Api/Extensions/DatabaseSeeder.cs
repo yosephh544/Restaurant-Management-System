@@ -3,18 +3,22 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using RestaurantManagement.Infrustructure.Common.Constants;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Enums.Inventory;
 using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Inventory;
+using RestaurantManagement.Infrustructure.Models.Tenancy;
 
 namespace RestaurantManagement.Api.Extensions;
 
 public static class DatabaseSeeder
 {
     private static readonly Guid BootstrapAdminId = Guid.Parse("b4b4f0d8-0d10-4a9c-9e77-0fcd6cda1001");
+    private static readonly Guid DefaultRestaurantId = Guid.Parse("6a3e9f70-2f4c-4c6e-9a4b-0c1d2e3f4a01");
+    private static readonly Guid DefaultBranchId = Guid.Parse("6a3e9f70-2f4c-4c6e-9a4b-0c1d2e3f4a02");
 
     public static async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
@@ -23,6 +27,53 @@ public static class DatabaseSeeder
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseSeeder");
         await db.Database.MigrateAsync(ct);
+
+        var tenant = scope.ServiceProvider.GetRequiredService<TenantContext>();
+        tenant.BypassFilters = true;
+
+        // Every deployment starts with one tenant and one branch. Existing rows are
+        // backfilled by the tenancy migration before this runs.
+        var restaurant = await db.Restaurants
+            .IgnoreQueryFilters()
+            .OrderBy(r => r.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (restaurant is null)
+        {
+            restaurant = new Restaurant
+            {
+                Id = DefaultRestaurantId,
+                Name = "Majete Corner",
+                Slug = "majete-corner",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Restaurants.Add(restaurant);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var branch = await db.Branches
+            .IgnoreQueryFilters()
+            .Where(b => b.RestaurantId == restaurant.Id)
+            .OrderBy(b => b.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (branch is null)
+        {
+            branch = new Branch
+            {
+                Id = DefaultBranchId,
+                RestaurantId = restaurant.Id,
+                Name = "Main Branch",
+                Code = "MAIN",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Branches.Add(branch);
+            await db.SaveChangesAsync(ct);
+        }
+
+        tenant.Set(restaurant.Id, branch.Id, true);
 
         var permissionNames = typeof(Permissions).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Select(f => f.GetValue(null) as string)
@@ -126,8 +177,9 @@ public static class DatabaseSeeder
             db.RestaurantSettings.Add(new RestaurantSettings
             {
                 Id = Guid.NewGuid(),
-                RestaurantName = "Majete Corner",
-                BranchName = "Main Branch",
+                BranchId = branch.Id,
+                RestaurantName = restaurant.Name,
+                BranchName = branch.Name,
                 TaxRate = 15m,
                 PricesIncludeTax = false,
                 ServiceCharge = 0m,
@@ -214,6 +266,18 @@ public static class DatabaseSeeder
                 continue;
 
             db.UserShifts.Add(new UserShift { UserId = user.Id, ShiftId = morningShift.Id });
+            user.UpdatedAt = DateTime.UtcNow;
+        }
+
+        var tenantless = await db.Users
+            .IgnoreQueryFilters()
+            .Where(u => u.RestaurantId == null)
+            .ToListAsync(ct);
+
+        foreach (var user in tenantless)
+        {
+            user.RestaurantId = restaurant.Id;
+            user.BranchId ??= branch.Id;
             user.UpdatedAt = DateTime.UtcNow;
         }
 

@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Identity;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace RestaurantManagement.Infrustructure.Models.Identity;
 /// Times are minutes from midnight in East Africa Time. A shift whose end
 /// is earlier than its start runs past midnight.
 /// </summary>
-public class Shift
+public class Shift : BranchScopedEntity
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = default!;

@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace RestaurantManagement.Infrustructure.Models.Inventory;
 /// so a receipt is simply the document that raised stock and set its cost.
 /// Posted receipts are history: quantities are never edited afterwards.
 /// </summary>
-public class PurchaseReceipt
+public class PurchaseReceipt : BranchScopedEntity
 {
     public Guid Id { get; set; }
 
@@ -27,7 +29,7 @@ public class PurchaseReceipt
     public ICollection<PurchaseReceiptLine> Lines { get; set; } = new List<PurchaseReceiptLine>();
 }
 
-public class PurchaseReceiptLine
+public class PurchaseReceiptLine : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

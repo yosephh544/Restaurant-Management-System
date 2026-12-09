@@ -14,6 +14,7 @@ using RestaurantManagement.Implementation.Interfaces.Issues;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
 using RestaurantManagement.Implementation.Interfaces.Inventory;
 using RestaurantManagement.Implementation.Interfaces.Stations;
+using RestaurantManagement.Implementation.Interfaces.Tenancy;
 using RestaurantManagement.Implementation.Interfaces.Menu;
 using RestaurantManagement.Implementation.Interfaces.Orders;
 using RestaurantManagement.Implementation.Interfaces.Payment;
@@ -27,6 +28,7 @@ using RestaurantManagement.Implementation.Services.Common;
 using RestaurantManagement.Implementation.Services.Configuration;
 using RestaurantManagement.Implementation.Services.Inventory;
 using RestaurantManagement.Implementation.Services.Stations;
+using RestaurantManagement.Implementation.Services.Tenancy;
 using RestaurantManagement.Implementation.Services.Menu;
 using RestaurantManagement.Implementation.Services.Orders;
 using RestaurantManagement.Implementation.Services.Payment;
@@ -35,6 +37,7 @@ using RestaurantManagement.Infrustructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using RestaurantManagement.Api.Authorization;
 using RestaurantManagement.Infrustructure.Common.Constants;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 
 namespace RestaurantManagement.Api.Extensions;
 
@@ -167,8 +170,11 @@ public static class ServiceCollectionExtensions
         });
 
         // Common
+        services.AddScoped<TenantContext>();
+        services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
+        services.AddScoped<IPlatformService, PlatformService>();
 
         // Domain Services
         services.AddScoped<IAuthService, AuthService>();

@@ -1,7 +1,9 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>Grouping for stock items (e.g. produce, dry goods, beverages, packaging).</summary>
-public class InventoryCategory
+public class InventoryCategory : RestaurantScopedEntity
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = default!;

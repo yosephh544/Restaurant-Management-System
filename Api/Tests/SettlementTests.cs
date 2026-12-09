@@ -6,6 +6,7 @@ using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Payment;
 using RestaurantManagement.Implementation.Services.Payment;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Billing;
 using RestaurantManagement.Infrustructure.Enums.Orders;
@@ -13,6 +14,7 @@ using RestaurantManagement.Infrustructure.Models.Billing;
 using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Orders;
+using RestaurantManagement.Infrustructure.Models.Tenancy;
 using Xunit;
 
 // Every fixture creates and removes its own uniquely named LocalDB database.
@@ -21,12 +23,22 @@ public sealed class ReceiptDatabase : IAsyncLifetime
 {
     public readonly string Name = "CodexBankReceiptTests_" + Guid.NewGuid().ToString("N");
     public readonly Guid UserId = Guid.NewGuid();
-    public RestaurantDbContext Open() => new(new DbContextOptionsBuilder<RestaurantDbContext>()
-        .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database={Name};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=15").Options);
+    public readonly Guid RestaurantId = Guid.NewGuid();
+    public readonly Guid BranchId = Guid.NewGuid();
+    public RestaurantDbContext Open()
+    {
+        var tenant = new TenantContext();
+        tenant.Set(RestaurantId, BranchId, false);
+        return new(new DbContextOptionsBuilder<RestaurantDbContext>()
+            .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database={Name};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=15").Options,
+            tenant);
+    }
     public async Task InitializeAsync()
     {
         await using var db = Open();
         await db.Database.EnsureCreatedAsync();
+        db.Restaurants.Add(new Restaurant { Id = RestaurantId, Name = "Test", Slug = "test-" + Name[..8], IsActive = true });
+        db.Branches.Add(new Branch { Id = BranchId, RestaurantId = RestaurantId, Name = "Main", Code = "MAIN", IsActive = true });
         db.Users.Add(new User { Id = UserId, FullName = "TEST WAITER", Username = "receipt_test", IsActive = true });
         db.RestaurantSettings.Add(new() { Id = Guid.NewGuid(), CbeAccountNumber = "1000000006171", TelebirrNumber = "0911123456", AccountHolderName = "MAJETE CORNER" });
         await db.SaveChangesAsync();

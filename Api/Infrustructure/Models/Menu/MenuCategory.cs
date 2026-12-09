@@ -1,5 +1,7 @@
 using RestaurantManagement.Infrustructure.Enums.Menu;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Menu;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace RestaurantManagement.Infrustructure.Models.Menu;
 /// for the customer public web menu and waiter ordering app. Categories may be nested
 /// under a parent category, and every category in a branch shares the branch type.
 /// </summary>
-public class MenuCategory
+public class MenuCategory : RestaurantScopedEntity
 {
     public Guid Id { get; set; }
 

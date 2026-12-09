@@ -469,7 +469,10 @@ public class PaymentService : IPaymentService
             _logger.LogInformation("Bank payment {PaymentId} verified for bill {BillNumber} via {Bank}.", payment.Id, bill.BillNumber, receipt.Bank);
             return MapPaymentToResponse(payment, representativeOrder.OrderNumber);
         }
-        catch (Exception error) when (error is ConflictException || error is DbUpdateException dbError && dbError.InnerException?.Message.Contains("IX_payments_ReceiptReference") == true)
+        catch (Exception error) when (error is ConflictException ||
+            error is DbUpdateException dbError &&
+            dbError.InnerException?.Message.Contains("IX_payments_", StringComparison.Ordinal) == true &&
+            dbError.InnerException.Message.Contains("ReceiptReference", StringComparison.Ordinal))
         {
             await settlement.RollbackAsync(ct);
             _dbContext.ChangeTracker.Clear();

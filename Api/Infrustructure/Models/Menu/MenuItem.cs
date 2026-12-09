@@ -1,6 +1,8 @@
 using RestaurantManagement.Infrustructure.Enums.Menu;
 using RestaurantManagement.Infrustructure.Models.Orders;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Menu;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace RestaurantManagement.Infrustructure.Models.Menu;
 /// unit_price is copied into OrderItem at order time to freeze historical accuracy.
 /// v2_recipe_id is reserved for Version 2.0 inventory deduction.
 /// </summary>
-public class MenuItem
+public class MenuItem : RestaurantScopedEntity
 {
     public Guid Id { get; set; }
 

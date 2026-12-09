@@ -26,4 +26,7 @@ public class UpdateUserRequest
 
     /// <summary>Replacement set of default shifts. Omit to leave the current assignments unchanged.</summary>
     public List<Guid>? ShiftIds { get; set; }
+
+    /// <summary>Reassign the member to another branch. Omit to leave the branch unchanged.</summary>
+    public Guid? BranchId { get; set; }
 }

@@ -1,4 +1,8 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
+using RestaurantManagement.Infrustructure.Models.Common;
+using RestaurantManagement.Infrustructure.Models.Tenancy;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Menu;
 using RestaurantManagement.Infrustructure.Models.Orders;
@@ -15,8 +19,23 @@ namespace RestaurantManagement.Infrustructure.Data;
 
 public class RestaurantDbContext : DbContext
 {
-    public RestaurantDbContext(DbContextOptions<RestaurantDbContext> options)
-        : base(options) { }
+    private readonly ITenantContext? _tenant;
+
+    public RestaurantDbContext(DbContextOptions<RestaurantDbContext> options, ITenantContext? tenant = null)
+        : base(options)
+    {
+        _tenant = tenant;
+    }
+
+    // Tenant filters are disabled for design-time tooling, tests and explicit bypass scopes.
+    public bool TenantFiltersDisabled => _tenant is null || _tenant.BypassFilters;
+    public Guid TenantRestaurantId => _tenant?.RestaurantId ?? Guid.Empty;
+    public Guid TenantBranchId => _tenant?.BranchId ?? Guid.Empty;
+
+    // ── Tenancy ─────────────────────────────────────────────────────────────
+    public DbSet<Restaurant> Restaurants { get; set; }
+    public DbSet<Branch> Branches { get; set; }
+    public DbSet<RestaurantPhoto> RestaurantPhotos { get; set; }
 
     // ── Identity ────────────────────────────────────────────────────────────
     public DbSet<User> Users { get; set; }
@@ -75,6 +94,9 @@ public class RestaurantDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         // ── Schema table naming (snake_case to match documentation) ───────────
+        modelBuilder.Entity<Restaurant>().ToTable("restaurants");
+        modelBuilder.Entity<Branch>().ToTable("branches");
+        modelBuilder.Entity<RestaurantPhoto>().ToTable("restaurant_photos");
         modelBuilder.Entity<User>().ToTable("users");
         modelBuilder.Entity<RefreshToken>().ToTable("refresh_tokens");
         modelBuilder.Entity<PasswordResetRequest>().ToTable("password_reset_requests");
@@ -111,16 +133,68 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<StockTransferLine>().ToTable("stock_transfer_lines");
         modelBuilder.Entity<MenuItemRecipeLine>().ToTable("menu_item_recipe_lines");
 
+        modelBuilder.Entity<Restaurant>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+            entity.Property(r => r.Name).IsRequired().HasMaxLength(120);
+            entity.Property(r => r.Slug).IsRequired().HasMaxLength(80);
+            entity.HasIndex(r => r.Slug).IsUnique();
+            entity.Property(r => r.Description).HasMaxLength(1000);
+            entity.Property(r => r.Phone).HasMaxLength(30);
+            entity.Property(r => r.Email).HasMaxLength(120);
+            entity.Property(r => r.Website).HasMaxLength(200);
+            entity.Property(r => r.Address).HasMaxLength(250);
+            entity.Property(r => r.City).HasMaxLength(80);
+            entity.Property(r => r.Country).HasMaxLength(80);
+            entity.Property(r => r.LogoUrl).HasMaxLength(400);
+            entity.Property(r => r.CoverImageUrl).HasMaxLength(400);
+            entity.Property(r => r.IsActive).HasDefaultValue(true);
+            entity.Property(r => r.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasMany(r => r.Branches).WithOne(b => b.Restaurant!)
+                .HasForeignKey(b => b.RestaurantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(r => r.Photos).WithOne(p => p.Restaurant!)
+                .HasForeignKey(p => p.RestaurantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Branch>(entity =>
+        {
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+            entity.Property(b => b.Name).IsRequired().HasMaxLength(120);
+            entity.Property(b => b.Code).IsRequired().HasMaxLength(20);
+            entity.Property(b => b.Phone).HasMaxLength(30);
+            entity.Property(b => b.Address).HasMaxLength(250);
+            entity.Property(b => b.City).HasMaxLength(80);
+            entity.Property(b => b.MapUrl).HasMaxLength(400);
+            entity.Property(b => b.IsActive).HasDefaultValue(true);
+            entity.Property(b => b.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(b => new { b.RestaurantId, b.Code }).IsUnique();
+            entity.HasIndex(b => b.RestaurantId);
+        });
+
+        modelBuilder.Entity<RestaurantPhoto>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+            entity.Property(p => p.Url).IsRequired().HasMaxLength(400);
+            entity.Property(p => p.Caption).HasMaxLength(120);
+            entity.Property(p => p.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(p => new { p.RestaurantId, p.SortOrder });
+        });
+
         modelBuilder.Entity<DailyNumberSequence>(entity =>
         {
-            entity.HasKey(s => new { s.Kind, s.DayKey });
+            entity.HasKey(s => new { s.BranchId, s.Kind, s.DayKey });
             entity.Property(s => s.Kind).HasMaxLength(10);
             entity.Property(s => s.DayKey).HasMaxLength(10);
+            entity.HasIndex(s => s.BranchId);
         });
 
         modelBuilder.Entity<RestaurantSettings>(entity =>
         {
             entity.HasKey(s => s.Id);
+            entity.HasIndex(s => s.BranchId).IsUnique();
             entity.Property(s => s.RestaurantName).IsRequired().HasMaxLength(120);
             entity.Property(s => s.BranchName).IsRequired().HasMaxLength(120);
             entity.Property(s => s.Phone).HasMaxLength(30);
@@ -153,7 +227,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(c => c.Name).IsRequired().HasMaxLength(80);
             entity.Property(c => c.NameAm).HasMaxLength(80);
             entity.Property(c => c.Description).HasMaxLength(300);
-            entity.HasIndex(c => c.Name).IsUnique();
+            entity.HasIndex(c => new { c.RestaurantId, c.Name }).IsUnique();
         });
 
         modelBuilder.Entity<UnitOfMeasure>(entity =>
@@ -174,7 +248,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(i => i.Sku).HasMaxLength(40);
             entity.Property(i => i.Notes).HasMaxLength(500);
             entity.Property(i => i.MinQuantity).HasPrecision(18, 3);
-            entity.HasIndex(i => i.Sku).IsUnique().HasFilter("[Sku] IS NOT NULL");
+            entity.HasIndex(i => new { i.RestaurantId, i.Sku }).IsUnique().HasFilter("[Sku] IS NOT NULL");
             entity.HasIndex(i => i.CategoryId);
             entity.HasOne(i => i.Category).WithMany(c => c.Items)
                 .HasForeignKey(i => i.CategoryId).OnDelete(DeleteBehavior.Restrict);
@@ -198,7 +272,7 @@ public class RestaurantDbContext : DbContext
             entity.HasKey(l => l.Id);
             entity.Property(l => l.Code).IsRequired().HasMaxLength(20);
             entity.Property(l => l.Name).IsRequired().HasMaxLength(80);
-            entity.HasIndex(l => l.Code).IsUnique();
+            entity.HasIndex(l => new { l.BranchId, l.Code }).IsUnique();
         });
 
         modelBuilder.Entity<InventoryBalance>(entity =>
@@ -242,7 +316,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(r => r.Reference).IsRequired().HasMaxLength(40);
             entity.Property(r => r.Note).HasMaxLength(300);
             entity.Property(r => r.TotalCost).HasPrecision(18, 2);
-            entity.HasIndex(r => r.Reference).IsUnique();
+            entity.HasIndex(r => new { r.BranchId, r.Reference }).IsUnique();
             entity.HasIndex(r => r.ReceivedAt);
             entity.HasOne(r => r.Location).WithMany()
                 .HasForeignKey(r => r.LocationId).OnDelete(DeleteBehavior.Restrict);
@@ -273,7 +347,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(t => t.Reference).IsRequired().HasMaxLength(40);
             entity.Property(t => t.Note).HasMaxLength(300);
             entity.Property(t => t.TotalCost).HasPrecision(18, 2);
-            entity.HasIndex(t => t.Reference).IsUnique();
+            entity.HasIndex(t => new { t.BranchId, t.Reference }).IsUnique();
             entity.HasIndex(t => t.CreatedAt);
             entity.HasOne(t => t.FromLocation).WithMany()
                 .HasForeignKey(t => t.FromLocationId).OnDelete(DeleteBehavior.Restrict);
@@ -319,7 +393,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(t => t.Number).IsRequired().HasMaxLength(20);
             // Only active tables compete for a number; deactivated tables stay for history
             // and no longer block reusing their number.
-            entity.HasIndex(t => t.Number).IsUnique().HasFilter("[IsActive] = 1");
+            entity.HasIndex(t => new { t.BranchId, t.Number }).IsUnique().HasFilter("[IsActive] = 1");
             entity.Property(t => t.Name).HasMaxLength(100);
             entity.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
         });
@@ -339,7 +413,7 @@ public class RestaurantDbContext : DbContext
             entity.HasKey(b => b.Id);
             entity.Property(b => b.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
             entity.Property(b => b.BillNumber).IsRequired().HasMaxLength(30);
-            entity.HasIndex(b => b.BillNumber).IsUnique();
+            entity.HasIndex(b => new { b.BranchId, b.BillNumber }).IsUnique();
             entity.Property(b => b.Status).HasConversion<string>().HasMaxLength(20);
             entity.Property(b => b.Subtotal).HasPrecision(10, 2);
             entity.Property(b => b.TaxTotal).HasPrecision(10, 2);
@@ -377,6 +451,16 @@ public class RestaurantDbContext : DbContext
             entity.Property(u => u.Username).IsRequired().HasMaxLength(30);
             entity.HasIndex(u => u.Username).IsUnique();
             entity.Property(u => u.Phone).HasMaxLength(20);
+            entity.HasIndex(u => u.RestaurantId);
+            entity.HasIndex(u => u.BranchId);
+            entity.HasOne(u => u.Restaurant)
+                  .WithMany()
+                  .HasForeignKey(u => u.RestaurantId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(u => u.Branch)
+                  .WithMany()
+                  .HasForeignKey(u => u.BranchId)
+                  .OnDelete(DeleteBehavior.Restrict);
 
             entity.Property(u => u.Role)
                   .IsRequired()
@@ -420,7 +504,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(s => s.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
 
             entity.Property(s => s.Name).IsRequired().HasMaxLength(80);
-            entity.HasIndex(s => s.Name).IsUnique();
+            entity.HasIndex(s => new { s.BranchId, s.Name }).IsUnique();
 
             entity.Property(s => s.StartMinutes).IsRequired();
             entity.Property(s => s.EndMinutes).IsRequired();
@@ -546,7 +630,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(m => m.SKU).HasMaxLength(64);
             entity.Property(m => m.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
 
-            entity.HasIndex(m => m.SKU).IsUnique().HasFilter("[SKU] IS NOT NULL");
+            entity.HasIndex(m => new { m.RestaurantId, m.SKU }).IsUnique().HasFilter("[SKU] IS NOT NULL");
             entity.HasIndex(m => m.FastingType);
             entity.HasIndex(m => m.AlcoholType);
             entity.HasIndex(m => m.Section);
@@ -567,7 +651,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(o => o.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
 
             entity.Property(o => o.OrderNumber).IsRequired().HasMaxLength(20);
-            entity.HasIndex(o => o.OrderNumber).IsUnique();
+            entity.HasIndex(o => new { o.BranchId, o.OrderNumber }).IsUnique();
 
             entity.Property(o => o.TableNumber).IsRequired().HasMaxLength(20);
 
@@ -749,7 +833,7 @@ public class RestaurantDbContext : DbContext
 
             // A bank receipt may only settle one payment; transfers clone the reference
             // for audit, so uniqueness applies to settled records only.
-            entity.HasIndex(p => p.ReceiptReference)
+            entity.HasIndex(p => new { p.BranchId, p.ReceiptReference })
                   .IsUnique()
                   .HasFilter("[ReceiptReference] IS NOT NULL AND [Status] = 'Paid'");
 
@@ -863,5 +947,148 @@ public class RestaurantDbContext : DbContext
             entity.Property(a => a.Action).IsRequired().HasMaxLength(100);
             entity.Property(a => a.Details).HasMaxLength(1000);
         });
+
+        ApplyTenantDeleteBehavior(modelBuilder);
+        ApplyTenantFilters(modelBuilder);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // TENANT ISOLATION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Tenant roots must never cascade-delete operational data. Without this,
+    /// tables reachable by two routes (for example user_shifts) produce SQL Server
+    /// multiple-cascade-path errors.
+    /// </summary>
+    private static void ApplyTenantDeleteBehavior(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var clr = entityType.ClrType;
+
+            if (typeof(IBranchScoped).IsAssignableFrom(clr) && clr != typeof(Branch))
+            {
+                modelBuilder.Entity(clr)
+                    .HasOne(typeof(Branch), nameof(BranchScopedEntity.Branch))
+                    .WithMany()
+                    .HasForeignKey(nameof(IBranchScoped.BranchId))
+                    .OnDelete(DeleteBehavior.Restrict);
+            }
+
+            // Branch and RestaurantPhoto already configure their restaurant FK explicitly.
+            if (typeof(IRestaurantScoped).IsAssignableFrom(clr) &&
+                clr != typeof(Restaurant) &&
+                clr != typeof(Branch) &&
+                clr != typeof(RestaurantPhoto))
+            {
+                modelBuilder.Entity(clr)
+                    .HasOne(typeof(Restaurant), nameof(RestaurantScopedEntity.Restaurant))
+                    .WithMany()
+                    .HasForeignKey(nameof(IRestaurantScoped.RestaurantId))
+                    .OnDelete(DeleteBehavior.Restrict);
+            }
+        }
+    }
+
+    private void ApplyTenantFilters(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var clr = entityType.ClrType;
+
+            if (clr == typeof(Restaurant))
+            {
+                var parameter = Expression.Parameter(clr, "e");
+                var body = Expression.OrElse(
+                    ContextFlag(nameof(TenantFiltersDisabled)),
+                    Expression.Equal(
+                        Expression.Property(parameter, nameof(Restaurant.Id)),
+                        ContextFlag(nameof(TenantRestaurantId))));
+                modelBuilder.Entity(clr).HasQueryFilter(Expression.Lambda(body, parameter));
+                continue;
+            }
+
+            if (clr == typeof(User))
+            {
+                var parameter = Expression.Parameter(clr, "e");
+                var restaurantId = Expression.Property(parameter, nameof(User.RestaurantId));
+                var body = Expression.OrElse(
+                    ContextFlag(nameof(TenantFiltersDisabled)),
+                    Expression.AndAlso(
+                        Expression.Property(restaurantId, nameof(Nullable<Guid>.HasValue)),
+                        Expression.Equal(
+                            Expression.Property(restaurantId, nameof(Nullable<Guid>.Value)),
+                            ContextFlag(nameof(TenantRestaurantId)))));
+                modelBuilder.Entity(clr).HasQueryFilter(Expression.Lambda(body, parameter));
+                continue;
+            }
+
+            if (typeof(IBranchScoped).IsAssignableFrom(clr))
+            {
+                var parameter = Expression.Parameter(clr, "e");
+                var body = Expression.OrElse(
+                    ContextFlag(nameof(TenantFiltersDisabled)),
+                    Expression.Equal(
+                        Expression.Property(parameter, nameof(IBranchScoped.BranchId)),
+                        ContextFlag(nameof(TenantBranchId))));
+                modelBuilder.Entity(clr).HasQueryFilter(Expression.Lambda(body, parameter));
+                continue;
+            }
+
+            if (typeof(IRestaurantScoped).IsAssignableFrom(clr))
+            {
+                var parameter = Expression.Parameter(clr, "e");
+                var body = Expression.OrElse(
+                    ContextFlag(nameof(TenantFiltersDisabled)),
+                    Expression.Equal(
+                        Expression.Property(parameter, nameof(IRestaurantScoped.RestaurantId)),
+                        ContextFlag(nameof(TenantRestaurantId))));
+                modelBuilder.Entity(clr).HasQueryFilter(Expression.Lambda(body, parameter));
+            }
+        }
+    }
+
+    private Expression ContextFlag(string property) =>
+        Expression.Property(Expression.Constant(this), property);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ApplyTenantStamps();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ApplyTenantStamps();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void ApplyTenantStamps()
+    {
+        if (_tenant is null || !_tenant.HasTenant)
+            return;
+
+        foreach (var entry in ChangeTracker.Entries().Where(e => e.State == EntityState.Added))
+        {
+            if (entry.Entity is IBranchScoped branchScoped && branchScoped.BranchId == Guid.Empty)
+            {
+                if (_tenant.BranchId == Guid.Empty)
+                    throw new InvalidOperationException("A branch must be selected before saving branch-owned data.");
+                branchScoped.BranchId = _tenant.BranchId;
+            }
+
+            if (entry.Entity is IRestaurantScoped restaurantScoped && restaurantScoped.RestaurantId == Guid.Empty)
+            {
+                restaurantScoped.RestaurantId = _tenant.RestaurantId;
+            }
+
+            if (entry.Entity is User user)
+            {
+                user.RestaurantId ??= _tenant.RestaurantId;
+                if (user.BranchId is null && _tenant.BranchId != Guid.Empty)
+                    user.BranchId = _tenant.BranchId;
+            }
+        }
     }
 }

@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace RestaurantManagement.Infrustructure.Models.Inventory;
 /// A transfer is posted immediately; source and destination movements are written
 /// in the same transaction and the document is never edited afterwards.
 /// </summary>
-public class StockTransfer
+public class StockTransfer : BranchScopedEntity
 {
     public Guid Id { get; set; }
 
@@ -29,7 +31,7 @@ public class StockTransfer
     public ICollection<StockTransferLine> Lines { get; set; } = new List<StockTransferLine>();
 }
 
-public class StockTransferLine
+public class StockTransferLine : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

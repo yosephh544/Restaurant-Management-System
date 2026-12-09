@@ -2,6 +2,8 @@ using RestaurantManagement.Infrustructure.Enums.Billing;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Orders;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace RestaurantManagement.Infrustructure.Models.Billing;
 /// checkout sessions. Allows multiple payment attempts per order if an earlier push expires.
 /// Cleanly separates base food amount from customer tip amount in the ArifPay payload.
 /// </summary>
-public class Payment
+public class Payment : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

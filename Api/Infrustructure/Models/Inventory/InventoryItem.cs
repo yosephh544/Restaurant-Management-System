@@ -1,10 +1,12 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
 /// Registers a grocery, ingredient, beverage or supply tracked by the restaurant.
 /// Quantities are always stored in the item's base unit; other units convert to it.
 /// </summary>
-public class InventoryItem
+public class InventoryItem : RestaurantScopedEntity
 {
     public Guid Id { get; set; }
 

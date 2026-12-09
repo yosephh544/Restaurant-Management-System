@@ -1,12 +1,14 @@
 using RestaurantManagement.Infrustructure.Models.Menu;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
 /// One ingredient of a menu item's recipe, expressed in the inventory item's base unit
 /// per single menu item sold. Recipes are optional; menu items without lines consume nothing.
 /// </summary>
-public class MenuItemRecipeLine
+public class MenuItemRecipeLine : RestaurantScopedEntity
 {
     public Guid Id { get; set; }
 

@@ -1,8 +1,10 @@
 using RestaurantManagement.Infrustructure.Models.Identity;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
-public class Bill
+public class Bill : BranchScopedEntity
 {
     public Guid Id { get; set; }
     public Guid DiningSessionId { get; set; }

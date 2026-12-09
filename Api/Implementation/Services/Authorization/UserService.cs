@@ -7,6 +7,7 @@ using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Common.Extensions;
 using RestaurantManagement.Infrustructure.Common.Responses;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Identity;
 
@@ -16,11 +17,16 @@ public class UserService : IUserService
 {
     private readonly RestaurantDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
+    private readonly ITenantContext _tenantContext;
 
-    public UserService(RestaurantDbContext dbContext, ICurrentUserService currentUserService)
+    public UserService(
+        RestaurantDbContext dbContext,
+        ICurrentUserService currentUserService,
+        ITenantContext tenantContext)
     {
         _dbContext = dbContext;
         _currentUserService = currentUserService;
+        _tenantContext = tenantContext;
     }
 
     private string? ActorRole => _currentUserService.Role;
@@ -40,7 +46,7 @@ public class UserService : IUserService
     {
         var username = request.Username.Trim().ToLowerInvariant();
 
-        if (await _dbContext.Users.AnyAsync(u => u.Username == username, ct))
+        if (await _dbContext.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == username, ct))
             throw new ConflictException("User", "Username", username);
 
         var roleName = request.Role.Trim();
@@ -57,11 +63,14 @@ public class UserService : IUserService
         if (UsesPassword(roleName) && string.IsNullOrWhiteSpace(request.Password))
             throw new ValidationException("Password", "Set a password so this account can sign in.");
 
-        var defaultShifts = await ResolveDefaultShiftsAsync(request.ShiftIds, roleName, ct);
+        var membership = await ResolveMembershipAsync(request.BranchId, ct);
+        var defaultShifts = await ResolveDefaultShiftsAsync(request.ShiftIds, roleName, membership.BranchId, ct);
 
         var user = new User
         {
             Id = Guid.NewGuid(),
+            RestaurantId = membership.RestaurantId,
+            BranchId = membership.BranchId,
             FullName = request.FullName.Trim(),
             Username = username,
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
@@ -135,7 +144,8 @@ public class UserService : IUserService
             var username = request.Username.Trim().ToLowerInvariant();
             if (username != user.Username)
             {
-                if (await _dbContext.Users.AnyAsync(u => u.Username == username && u.Id != userId, ct))
+                if (await _dbContext.Users.IgnoreQueryFilters()
+                        .AnyAsync(u => u.Username == username && u.Id != userId, ct))
                     throw new ConflictException("User", "Username", username);
                 user.Username = username;
             }
@@ -145,6 +155,12 @@ public class UserService : IUserService
             var phone = request.Phone.Trim();
             user.Phone = string.IsNullOrEmpty(phone) ? null : phone;
         }
+        if (request.BranchId is { } newBranchId)
+        {
+            var membership = await ResolveMembershipAsync(newBranchId, ct);
+            user.BranchId = membership.BranchId;
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Role))
         {
             var roleName = request.Role.Trim();
@@ -168,7 +184,9 @@ public class UserService : IUserService
             ? new List<Guid>()
             : request.ShiftIds ?? user.ShiftAssignments.Select(a => a.ShiftId).ToList();
 
-        var defaultShifts = await ResolveDefaultShiftsAsync(requestedShiftIds, finalRoleName, ct);
+        var effectiveBranchId = user.BranchId
+            ?? (_tenantContext.BranchId != Guid.Empty ? _tenantContext.BranchId : null);
+        var defaultShifts = await ResolveDefaultShiftsAsync(requestedShiftIds, finalRoleName, effectiveBranchId, ct);
 
         // Diff the assignments instead of clearing them; removing and re-adding
         // the same key in one SaveChanges trips EF's identity map.
@@ -238,9 +256,35 @@ public class UserService : IUserService
         return MapToResponse(user);
     }
 
+    private async Task<(Guid RestaurantId, Guid? BranchId)> ResolveMembershipAsync(
+        Guid? requestedBranchId,
+        CancellationToken ct)
+    {
+        var restaurantId = _tenantContext.RestaurantId;
+        if (restaurantId == Guid.Empty)
+            throw new ValidationException("BranchId", "Select a restaurant before managing staff.");
+
+        var branchId = requestedBranchId
+            ?? (_tenantContext.BranchId != Guid.Empty ? _tenantContext.BranchId : null);
+
+        if (branchId is null)
+            return (restaurantId, null);
+
+        var active = await _dbContext.Branches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .AnyAsync(b => b.Id == branchId && b.RestaurantId == restaurantId && b.IsActive, ct);
+
+        if (!active)
+            throw new ValidationException("BranchId", "Choose an active branch of this restaurant.");
+
+        return (restaurantId, branchId);
+    }
+
     private async Task<List<Shift>> ResolveDefaultShiftsAsync(
         IReadOnlyCollection<Guid> shiftIds,
         string roleName,
+        Guid? branchId,
         CancellationToken ct)
     {
         var ids = shiftIds.Distinct().ToList();
@@ -260,8 +304,14 @@ public class UserService : IUserService
             return new List<Shift>();
         }
 
+        if (branchId is null)
+            throw new ValidationException("BranchId", "Choose a branch before assigning shifts.");
+
         // Old SQL Server compatibility levels lack OPENJSON, so filter in memory.
-        var allShifts = await _dbContext.Shifts.ToListAsync(ct);
+        var allShifts = await _dbContext.Shifts
+            .IgnoreQueryFilters()
+            .Where(s => s.BranchId == branchId)
+            .ToListAsync(ct);
         var shifts = allShifts.Where(s => ids.Contains(s.Id)).ToList();
         if (shifts.Count != ids.Count)
             throw new ValidationException("ShiftIds", "One of the selected shifts does not exist.");
@@ -301,6 +351,8 @@ public class UserService : IUserService
     private static UserResponse MapToResponse(User user) => new()
     {
         Id = user.Id,
+        RestaurantId = user.RestaurantId,
+        BranchId = user.BranchId,
         FullName = user.FullName,
         Username = user.Username,
         Phone = user.Phone,

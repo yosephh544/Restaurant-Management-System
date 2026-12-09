@@ -13,6 +13,9 @@ public class RefreshToken
     /// <summary>The staff member this token belongs to.</summary>
     public Guid UserId { get; set; }
 
+    /// <summary>Branch selected when the token was issued; owners keep their switch across refreshes.</summary>
+    public Guid? ActiveBranchId { get; set; }
+
     /// <summary>Bcrypt/SHA-256 hash of the raw token. Only this value is stored in the database.</summary>
     public string TokenHash { get; set; } = default!;
 

@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using RestaurantManagement.Implementation.Interfaces.Common;
+using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Models.Identity;
 
 namespace RestaurantManagement.Implementation.Services.Common;
@@ -18,7 +19,7 @@ public class JwtTokenService : IJwtTokenService
         _configuration = configuration;
     }
 
-    public string GenerateAccessToken(User user)
+    public string GenerateAccessToken(User user, Guid? activeBranchId = null)
     {
         var secret = _configuration["Jwt:Key"]?.Trim();
         if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
@@ -45,6 +46,13 @@ public class JwtTokenService : IJwtTokenService
 
         if (!string.IsNullOrWhiteSpace(user.Phone))
             claims.Add(new Claim(ClaimTypes.MobilePhone, user.Phone));
+
+        if (user.RestaurantId is { } restaurantId)
+            claims.Add(new Claim(TenantClaimNames.RestaurantId, restaurantId.ToString()));
+
+        var branchId = activeBranchId ?? user.BranchId;
+        if (branchId is { } activeBranch)
+            claims.Add(new Claim(TenantClaimNames.BranchId, activeBranch.ToString()));
 
         claims.AddRange(permissionNames.Select(permission => new Claim("permission", permission)));
 

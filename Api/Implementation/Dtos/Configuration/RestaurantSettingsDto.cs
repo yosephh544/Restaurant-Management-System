@@ -4,8 +4,16 @@ namespace RestaurantManagement.Implementation.Dtos.Configuration;
 
 public class RestaurantSettingsDto
 {
+    public Guid? RestaurantId { get; init; }
+    public Guid? BranchId { get; init; }
     public string Restaurant { get; init; } = default!;
     public string Branch { get; init; } = default!;
+    public string? Slug { get; init; }
+    public string? LogoUrl { get; init; }
+    public string? CoverImageUrl { get; init; }
+    public string? Email { get; init; }
+    public string? Website { get; init; }
+    public string? City { get; init; }
     public string? Phone { get; init; }
     public string? Address { get; init; }
     public decimal TaxRate { get; init; }

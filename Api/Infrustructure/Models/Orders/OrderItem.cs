@@ -1,13 +1,15 @@
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Models.Menu;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Orders;
 
 /// <summary>
 /// Individual line item within an order. Snapshots UnitPrice at order time so future
 /// menu price edits never alter past bills. Tracks item-level kitchen preparation status.
 /// </summary>
-public class OrderItem
+public class OrderItem : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

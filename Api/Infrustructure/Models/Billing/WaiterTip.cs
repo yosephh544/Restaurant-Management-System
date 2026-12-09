@@ -2,6 +2,8 @@ using RestaurantManagement.Infrustructure.Enums.Billing;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Orders;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
 /// <summary>
@@ -10,7 +12,7 @@ namespace RestaurantManagement.Infrustructure.Models.Billing;
 /// Attributed to the serving waiter for payout reporting and payroll.
 /// 1:1 with Payment (one tip ledger entry per settled payment that had a tip).
 /// </summary>
-public class WaiterTip
+public class WaiterTip : BranchScopedEntity
 {
     public Guid Id { get; set; }
 

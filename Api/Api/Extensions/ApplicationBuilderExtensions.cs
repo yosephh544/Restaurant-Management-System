@@ -15,4 +15,12 @@ public static class ApplicationBuilderExtensions
     /// </summary>
     public static IApplicationBuilder UseGlobalExceptionHandler(this IApplicationBuilder app)
         => app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
+
+    /// <summary>
+    /// Resolves the active restaurant/branch into the scoped tenant context.
+    /// Must be called after <c>UseAuthentication</c> so JWT claims are available,
+    /// and before <c>UseAuthorization</c> so filters apply to every query.
+    /// </summary>
+    public static IApplicationBuilder UseTenantResolution(this IApplicationBuilder app)
+        => app.UseMiddleware<TenantResolutionMiddleware>();
 }

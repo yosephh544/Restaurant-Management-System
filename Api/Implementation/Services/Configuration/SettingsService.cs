@@ -4,9 +4,11 @@ using RestaurantManagement.Implementation.Dtos.Configuration;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Inventory;
+using RestaurantManagement.Infrustructure.Models.Tenancy;
 
 namespace RestaurantManagement.Implementation.Services.Configuration;
 
@@ -14,17 +16,23 @@ public class SettingsService : ISettingsService
 {
     private readonly RestaurantDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
+    private readonly ITenantContext? _tenantContext;
 
-    public SettingsService(RestaurantDbContext dbContext, ICurrentUserService currentUserService)
+    public SettingsService(
+        RestaurantDbContext dbContext,
+        ICurrentUserService currentUserService,
+        ITenantContext? tenantContext = null)
     {
         _dbContext = dbContext;
         _currentUserService = currentUserService;
+        _tenantContext = tenantContext;
     }
 
     public async Task<RestaurantSettingsDto> GetAsync(bool includeSensitive = false, CancellationToken ct = default)
     {
         var settings = await _dbContext.RestaurantSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-        return Map(settings ?? new RestaurantSettings(), includeSensitive);
+        var branding = await LoadBrandingAsync(ct);
+        return Map(settings ?? new RestaurantSettings(), branding, includeSensitive);
     }
 
     public async Task<RestaurantSettingsDto> UpdateAsync(UpdateRestaurantSettingsRequest request, CancellationToken ct = default)
@@ -53,8 +61,22 @@ public class SettingsService : ISettingsService
             _dbContext.RestaurantSettings.Add(settings);
         }
 
-        settings.RestaurantName = request.Restaurant.Trim();
-        settings.BranchName = request.Branch.Trim();
+        var branding = await LoadBrandingAsync(ct, tracked: true);
+
+        // Restaurant branding belongs to the platform console; staff settings may
+        // rename only their own branch.
+        if (branding.Branch is not null && !string.IsNullOrWhiteSpace(request.Branch))
+        {
+            var branchName = request.Branch.Trim();
+            if (branchName != branding.Branch.Name)
+            {
+                branding.Branch.Name = branchName;
+                branding.Branch.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        settings.RestaurantName = branding.Restaurant?.Name ?? request.Restaurant.Trim();
+        settings.BranchName = branding.Branch?.Name ?? request.Branch.Trim();
         settings.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
         settings.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
         settings.TaxRate = request.TaxRate;
@@ -73,7 +95,7 @@ public class SettingsService : ISettingsService
         settings.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(ct);
-        return Map(settings, includeSensitive: true);
+        return Map(settings, branding, includeSensitive: true);
     }
 
     public async Task<RestaurantSettingsDto> UpdateInventorySettingsAsync(UpdateInventorySettingsRequest request, CancellationToken ct = default)
@@ -131,13 +153,51 @@ public class SettingsService : ISettingsService
         settings.UpdatedAt = now;
 
         await _dbContext.SaveChangesAsync(ct);
-        return Map(settings, includeSensitive: true);
+        var branding = await LoadBrandingAsync(ct);
+        return Map(settings, branding, includeSensitive: true);
     }
 
-    private static RestaurantSettingsDto Map(RestaurantSettings settings, bool includeSensitive) => new()
+    private async Task<RestaurantBranding> LoadBrandingAsync(CancellationToken ct, bool tracked = false)
     {
-        Restaurant = settings.RestaurantName,
-        Branch = settings.BranchName,
+        Restaurant? restaurant = null;
+        Branch? branch = null;
+
+        if (_tenantContext?.RestaurantId is { } restaurantId && restaurantId != Guid.Empty)
+        {
+            var restaurants = tracked
+                ? _dbContext.Restaurants.AsQueryable()
+                : _dbContext.Restaurants.AsNoTracking();
+            restaurant = await restaurants.FirstOrDefaultAsync(r => r.Id == restaurantId, ct);
+        }
+
+        if (_tenantContext?.BranchId is { } branchId && branchId != Guid.Empty)
+        {
+            var branches = tracked
+                ? _dbContext.Branches.AsQueryable()
+                : _dbContext.Branches.AsNoTracking();
+            branch = await branches.FirstOrDefaultAsync(b => b.Id == branchId, ct);
+        }
+
+        return new RestaurantBranding(restaurant, branch);
+    }
+
+    private sealed record RestaurantBranding(Restaurant? Restaurant, Branch? Branch);
+
+    private static RestaurantSettingsDto Map(
+        RestaurantSettings settings,
+        RestaurantBranding branding,
+        bool includeSensitive) => new()
+    {
+        RestaurantId = branding.Restaurant?.Id,
+        BranchId = branding.Branch?.Id,
+        Restaurant = branding.Restaurant?.Name ?? settings.RestaurantName,
+        Branch = branding.Branch?.Name ?? settings.BranchName,
+        Slug = branding.Restaurant?.Slug,
+        LogoUrl = branding.Restaurant?.LogoUrl,
+        CoverImageUrl = branding.Restaurant?.CoverImageUrl,
+        Email = branding.Restaurant?.Email,
+        Website = branding.Restaurant?.Website,
+        City = branding.Branch?.City ?? branding.Restaurant?.City,
         Phone = settings.Phone,
         Address = settings.Address,
         TaxRate = settings.TaxRate,

@@ -62,6 +62,18 @@ public class AuthController : ApiControllerBase
     }
 
     /// <summary>
+    /// Re-issues tokens scoped to another branch of the same restaurant. Owners only.
+    /// </summary>
+    [HttpPost("switch-branch")]
+    [Authorize(Roles = Roles.Owner)]
+    [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<AuthResponse>), 200)]
+    public async Task<IActionResult> SwitchBranch([FromBody] SwitchBranchRequest request, CancellationToken ct)
+    {
+        var response = await _authService.SwitchBranchAsync(request, ct);
+        return OkResponse(response, "Branch switched successfully.");
+    }
+
+    /// <summary>
     /// Invalidates active refresh token and unregisters mobile push notification device token.
     /// </summary>
     [HttpPost("logout")]

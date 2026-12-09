@@ -10,6 +10,8 @@ interface TokenResponse {
   accessToken: string;
   refreshToken: string;
   accessTokenExpiry: string;
+  restaurantId?: string | null;
+  branchId?: string | null;
 }
 
 // The API rotates refresh tokens and treats a replayed token as leaked, revoking the
@@ -43,7 +45,10 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
         .post<ApiEnvelope<TokenResponse>>(`${API_BASE_URL}/auth/refresh`, { refreshToken })
         .pipe(
           map((response) => response.data),
-          tap((tokens) => session.updateTokens(tokens.accessToken, tokens.refreshToken, tokens.accessTokenExpiry)),
+          tap((tokens) => {
+            session.updateTokens(tokens.accessToken, tokens.refreshToken, tokens.accessTokenExpiry);
+            session.updateTenant(tokens.restaurantId ?? null, tokens.branchId ?? null);
+          }),
           catchError((refreshError) => {
             session.clear();
             void router.navigate(['/login']);

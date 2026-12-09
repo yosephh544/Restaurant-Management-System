@@ -13,6 +13,17 @@ public class User
 {
     public Guid Id { get; set; }
 
+    /// <summary>
+    /// Owning restaurant. Null only for the platform SuperAdmin, who is not tied
+    /// to a single tenant. Staff are filtered by this value on every request.
+    /// </summary>
+    public Guid? RestaurantId { get; set; }
+    public Tenancy.Restaurant? Restaurant { get; set; }
+
+    /// <summary>Home branch. Null for the platform SuperAdmin; owners may switch the active branch at runtime.</summary>
+    public Guid? BranchId { get; set; }
+    public Tenancy.Branch? Branch { get; set; }
+
     /// <summary>Displayed on kitchen tickets, cashier bills, and manager reports.</summary>
     public string FullName { get; set; } = default!;
 

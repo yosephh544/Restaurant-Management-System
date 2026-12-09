@@ -1,6 +1,8 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
-public class RestaurantTable
+public class RestaurantTable : BranchScopedEntity
 {
     public Guid Id { get; set; }
     public string Number { get; set; } = default!;

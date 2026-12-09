@@ -1,8 +1,10 @@
 using RestaurantManagement.Infrustructure.Models.Orders;
 
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
-public class BillItem
+public class BillItem : BranchScopedEntity
 {
     public Guid Id { get; set; }
     public Guid BillId { get; set; }

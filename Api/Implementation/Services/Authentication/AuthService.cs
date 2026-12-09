@@ -53,6 +53,7 @@ public class AuthService : IAuthService
         EnsureNotLocked(username);
 
         var user = await _dbContext.Users
+            .IgnoreQueryFilters()
             .Include(u => u.RoleEntity)
                 .ThenInclude(r => r!.RolePermissions)
                 .ThenInclude(rp => rp.Permission)
@@ -79,8 +80,9 @@ public class AuthService : IAuthService
 
         _cache.Remove(FailureKey(username));
         await _shiftService.EnsureCanSignInAsync(user, ct);
+        var activeBranchId = await ResolveActiveBranchAsync(user, null, ct);
 
-        return await GenerateAuthResponseAsync(user, request.DeviceToken, ct);
+        return await GenerateAuthResponseAsync(user, request.DeviceToken, activeBranchId, ct);
     }
 
     public async Task<AuthResponse> PinLoginAsync(PinLoginRequest request, CancellationToken ct = default)
@@ -89,6 +91,7 @@ public class AuthService : IAuthService
         EnsureNotLocked(username);
 
         var user = await _dbContext.Users
+            .IgnoreQueryFilters()
             .Include(u => u.RoleEntity)
                 .ThenInclude(r => r!.RolePermissions)
                 .ThenInclude(rp => rp.Permission)
@@ -115,8 +118,9 @@ public class AuthService : IAuthService
 
         _cache.Remove(FailureKey(username));
         await _shiftService.EnsureCanSignInAsync(user, ct);
+        var activeBranchId = await ResolveActiveBranchAsync(user, null, ct);
 
-        return await GenerateAuthResponseAsync(user, request.DeviceToken, ct);
+        return await GenerateAuthResponseAsync(user, request.DeviceToken, activeBranchId, ct);
     }
 
     public async Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken ct = default)
@@ -124,6 +128,7 @@ public class AuthService : IAuthService
         var tokenHash = _jwtTokenService.HashToken(request.RefreshToken);
 
         var existingToken = await _dbContext.RefreshTokens
+            .IgnoreQueryFilters()
             .Include(t => t.User)
                 .ThenInclude(u => u.RoleEntity)
                     .ThenInclude(r => r!.RolePermissions)
@@ -153,7 +158,32 @@ public class AuthService : IAuthService
         existingToken.RevokedAt = DateTime.UtcNow;
         existingToken.RevokedReason = "Rotated during token refresh";
 
-        return await GenerateAuthResponseAsync(existingToken.User, existingToken.DeviceToken, ct);
+        var activeBranchId = await ResolveActiveBranchAsync(existingToken.User, existingToken.ActiveBranchId, ct);
+        return await GenerateAuthResponseAsync(existingToken.User, existingToken.DeviceToken, activeBranchId, ct);
+    }
+
+    public async Task<AuthResponse> SwitchBranchAsync(SwitchBranchRequest request, CancellationToken ct = default)
+    {
+        var userId = _currentUserService.UserId
+            ?? throw new UnauthorizedException();
+
+        var user = await _dbContext.Users
+            .IgnoreQueryFilters()
+            .Include(u => u.RoleEntity)
+                .ThenInclude(r => r!.RolePermissions)
+                .ThenInclude(rp => rp.Permission)
+            .FirstOrDefaultAsync(u => u.Id == userId, ct)
+            ?? throw new UnauthorizedException(ErrorMessages.InvalidToken);
+
+        if (!user.IsActive)
+            throw new ForbiddenException(ErrorMessages.UserDeactivated);
+
+        var role = user.RoleEntity?.Name ?? user.Role.ToString();
+        if (role is not (Roles.Owner or Roles.SuperAdmin))
+            throw new ForbiddenException("Only the owner can switch branches.");
+
+        var activeBranchId = await ResolveActiveBranchAsync(user, request.BranchId, ct);
+        return await GenerateAuthResponseAsync(user, null, activeBranchId, ct);
     }
 
     public async Task LogoutAsync(LogoutRequest request, CancellationToken ct = default)
@@ -182,6 +212,7 @@ public class AuthService : IAuthService
             ?? throw new UnauthorizedException();
 
         var user = await _dbContext.Users
+            .IgnoreQueryFilters()
             .Include(u => u.RoleEntity)
                 .ThenInclude(r => r!.RolePermissions)
                 .ThenInclude(rp => rp.Permission)
@@ -212,6 +243,7 @@ public class AuthService : IAuthService
             ?? throw new UnauthorizedException();
 
         var user = await _dbContext.Users
+            .IgnoreQueryFilters()
             .AsNoTracking()
             .Include(u => u.RoleEntity)
             .FirstOrDefaultAsync(u => u.Id == userId, ct)
@@ -229,6 +261,7 @@ public class AuthService : IAuthService
             ?? throw new UnauthorizedException();
 
         var user = await _dbContext.Users
+            .IgnoreQueryFilters()
             .Include(u => u.RoleEntity)
             .FirstOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw new NotFoundException(ErrorMessages.UserNotFound);
@@ -245,7 +278,8 @@ public class AuthService : IAuthService
             var username = request.Username.Trim().ToLowerInvariant();
             if (username != user.Username)
             {
-                if (await _dbContext.Users.AnyAsync(u => u.Username == username && u.Id != userId, ct))
+                if (await _dbContext.Users.IgnoreQueryFilters()
+                        .AnyAsync(u => u.Username == username && u.Id != userId, ct))
                     throw new ConflictException("That username is already taken.");
                 usernameChange = true;
             }
@@ -414,12 +448,56 @@ public class AuthService : IAuthService
         return Convert.ToBase64String(payload);
     }
 
-    private async Task<AuthResponse> GenerateAuthResponseAsync(User user, string? deviceToken, CancellationToken ct)
+    /// <summary>
+    /// Picks the branch the session will operate in. Falls back to the user's home
+    /// branch, then to the restaurant's oldest active branch. Empty for the platform SuperAdmin.
+    /// </summary>
+    private async Task<Guid> ResolveActiveBranchAsync(User user, Guid? preferredBranchId, CancellationToken ct)
+    {
+        if (user.RestaurantId is not { } restaurantId)
+        {
+            if (preferredBranchId.HasValue || user.BranchId.HasValue)
+                throw new ForbiddenException("Branch switching is not available for this account.");
+            return Guid.Empty;
+        }
+
+        var restaurantActive = await _dbContext.Restaurants
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .AnyAsync(r => r.Id == restaurantId && r.IsActive, ct);
+        if (!restaurantActive)
+            throw new ForbiddenException("This restaurant is not active.");
+
+        var branchId = preferredBranchId ?? user.BranchId;
+        if (branchId is null)
+        {
+            var fallback = await _dbContext.Branches
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(b => b.RestaurantId == restaurantId && b.IsActive)
+                .OrderBy(b => b.CreatedAt)
+                .Select(b => (Guid?)b.Id)
+                .FirstOrDefaultAsync(ct)
+                ?? throw new ForbiddenException("This restaurant has no active branch.");
+            return fallback;
+        }
+
+        var branchActive = await _dbContext.Branches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .AnyAsync(b => b.Id == branchId && b.RestaurantId == restaurantId && b.IsActive, ct);
+        if (!branchActive)
+            throw new ForbiddenException("This branch is not active.");
+
+        return branchId.Value;
+    }
+
+    private async Task<AuthResponse> GenerateAuthResponseAsync(User user, string? deviceToken, Guid activeBranchId, CancellationToken ct)
     {
         var expiryMinutes = int.TryParse(_configuration["Jwt:ExpiryMinutes"], out var minutes) ? minutes : 60;
         var refreshExpiryDays = int.TryParse(_configuration["Jwt:RefreshTokenExpiryDays"], out var days) ? days : 7;
 
-        var accessToken = _jwtTokenService.GenerateAccessToken(user);
+        var accessToken = _jwtTokenService.GenerateAccessToken(user, activeBranchId);
         var rawRefreshToken = _jwtTokenService.GenerateRefreshToken();
         var hashedRefreshToken = _jwtTokenService.HashToken(rawRefreshToken);
 
@@ -427,6 +505,7 @@ public class AuthService : IAuthService
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
+            ActiveBranchId = activeBranchId == Guid.Empty ? null : activeBranchId,
             TokenHash = hashedRefreshToken,
             ExpiresAt = DateTime.UtcNow.AddDays(refreshExpiryDays),
             DeviceToken = deviceToken,
@@ -440,7 +519,9 @@ public class AuthService : IAuthService
         {
             AccessToken = accessToken,
             RefreshToken = rawRefreshToken,
-            AccessTokenExpiry = DateTime.UtcNow.AddMinutes(expiryMinutes)
+            AccessTokenExpiry = DateTime.UtcNow.AddMinutes(expiryMinutes),
+            RestaurantId = user.RestaurantId,
+            BranchId = activeBranchId == Guid.Empty ? null : activeBranchId
         };
     }
 }

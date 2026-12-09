@@ -387,6 +387,11 @@ interface AuditDto {
 }
 
 interface SettingsDto {
+  restaurantId: string;
+  branchId: string;
+  slug: string;
+  logoUrl?: string | null;
+  coverImageUrl?: string | null;
   restaurant: string;
   branch: string;
   phone?: string | null;
@@ -519,6 +524,11 @@ export class Store {
     await this.guard(async () => {
       const dto = await this.api.get<SettingsDto>('/settings');
       this.settings.set({
+        restaurantId: dto.restaurantId,
+        branchId: dto.branchId,
+        slug: dto.slug,
+        logoUrl: dto.logoUrl ?? '',
+        coverImageUrl: dto.coverImageUrl ?? '',
         restaurant: dto.restaurant,
         branch: dto.branch,
         phone: dto.phone ?? '',
@@ -1501,6 +1511,11 @@ export class Store {
         paymentQr: settings.paymentQr || null,
       });
       this.settings.set({
+        restaurantId: saved.restaurantId,
+        branchId: saved.branchId,
+        slug: saved.slug,
+        logoUrl: saved.logoUrl ?? '',
+        coverImageUrl: saved.coverImageUrl ?? '',
         restaurant: saved.restaurant,
         branch: saved.branch,
         phone: saved.phone ?? '',

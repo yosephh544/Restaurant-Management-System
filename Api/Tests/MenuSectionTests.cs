@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Menu;
 using RestaurantManagement.Implementation.Services.Menu;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Menu;
 using RestaurantManagement.Infrustructure.Models.Menu;
+using RestaurantManagement.Infrustructure.Models.Tenancy;
 using Xunit;
 
 // Each fixture uses a uniquely named LocalDB database that is dropped afterwards.
@@ -14,14 +16,24 @@ public sealed class MenuSectionDatabase : IAsyncLifetime
     public readonly Guid BreakfastId = Guid.NewGuid();
     public readonly Guid LunchId = Guid.NewGuid();
     public readonly Guid ExtrasId = Guid.NewGuid();
+    public readonly Guid RestaurantId = Guid.NewGuid();
+    public readonly Guid BranchId = Guid.NewGuid();
 
-    public RestaurantDbContext Open() => new(new DbContextOptionsBuilder<RestaurantDbContext>()
-        .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database={Name};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=15").Options);
+    public RestaurantDbContext Open()
+    {
+        var tenant = new TenantContext();
+        tenant.Set(RestaurantId, BranchId, false);
+        return new(new DbContextOptionsBuilder<RestaurantDbContext>()
+            .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database={Name};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=15").Options,
+            tenant);
+    }
 
     public async Task InitializeAsync()
     {
         await using var db = Open();
         await db.Database.EnsureCreatedAsync();
+        db.Restaurants.Add(new Restaurant { Id = RestaurantId, Name = "Test", Slug = "test-" + Name[..8], IsActive = true });
+        db.Branches.Add(new Branch { Id = BranchId, RestaurantId = RestaurantId, Name = "Main", Code = "MAIN", IsActive = true });
         db.MenuCategories.AddRange(
             new MenuCategory { Id = FoodsId, Name = "Foods", Type = MenuCategoryType.Food, DisplayOrder = 1 },
             new MenuCategory { Id = BreakfastId, Name = "Breakfast", ParentCategoryId = FoodsId, Type = MenuCategoryType.Food, DisplayOrder = 1 },

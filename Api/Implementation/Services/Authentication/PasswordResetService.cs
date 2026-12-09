@@ -30,7 +30,9 @@ public class PasswordResetService : IPasswordResetService
     public async Task RequestAsync(ForgotPasswordRequest request, CancellationToken ct = default)
     {
         var username = request.Username.Trim().ToLowerInvariant();
-        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Username == username && u.IsActive, ct);
+        // Anonymous reset requests have no tenant selected yet; search globally.
+        var user = await _dbContext.Users.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.Username == username && u.IsActive, ct);
         if (user is null)
             return;
 
@@ -156,6 +158,7 @@ public class PasswordResetService : IPasswordResetService
     public async Task DismissAsync(Guid requestId, CancellationToken ct = default)
     {
         var request = await _dbContext.PasswordResetRequests
+            .Include(r => r.User)
             .FirstOrDefaultAsync(r => r.Id == requestId, ct)
             ?? throw new NotFoundException("Password reset request", requestId);
 
@@ -173,7 +176,8 @@ public class PasswordResetService : IPasswordResetService
         var username = request.Username.Trim().ToLowerInvariant();
         var now = DateTime.UtcNow;
 
-        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Username == username && u.IsActive, ct)
+        var user = await _dbContext.Users.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.Username == username && u.IsActive, ct)
             ?? throw new ValidationException("Code", "Invalid or expired reset code.");
 
         var reset = await _dbContext.PasswordResetRequests

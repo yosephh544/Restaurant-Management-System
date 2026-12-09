@@ -5,7 +5,7 @@ import { RESPONSE_ENCRYPTION_KEY } from './api.config';
 import { ApiProfile, EncryptedApiProfile, SessionService } from './session.service';
 
 export const ROLE_HOME: Record<Role, string> = {
-  [Role.SuperAdmin]: '/manager',
+  [Role.SuperAdmin]: '/platform/restaurants',
   [Role.Owner]: '/manager',
   [Role.Manager]: '/manager',
   [Role.Cashier]: '/cashier/bills',
@@ -19,6 +19,8 @@ interface TokenResponse {
   accessToken: string;
   refreshToken: string;
   accessTokenExpiry: string;
+  restaurantId?: string | null;
+  branchId?: string | null;
 }
 
 export interface MyProfile {
@@ -47,6 +49,8 @@ export class AuthService {
 
   readonly user = this.session.user;
   readonly permissions = this.session.permissions;
+  readonly restaurantId = this.session.restaurantId;
+  readonly branchId = this.session.branchId;
   readonly isAuthed = computed(() => this.session.profile() !== null);
 
   async login(username: string, password: string): Promise<string | null> {
@@ -65,6 +69,17 @@ export class AuthService {
       // Session is cleared locally even if the server call fails.
     } finally {
       this.session.clear();
+    }
+  }
+
+  /** Re-issues owner tokens scoped to another branch of the same restaurant. */
+  async switchBranch(branchId: string): Promise<string | null> {
+    try {
+      const tokens = await this.api.post<TokenResponse>('/auth/switch-branch', { branchId });
+      this.applyTokens(tokens);
+      return null;
+    } catch (error) {
+      return this.api.message(error);
     }
   }
 
@@ -173,6 +188,8 @@ export class AuthService {
         refreshToken: tokens.refreshToken,
         accessTokenExpiry: tokens.accessTokenExpiry,
         profile,
+        restaurantId: tokens.restaurantId ?? this.claimId(claims['restaurantId']),
+        branchId: tokens.branchId ?? this.claimId(claims['branchId']),
       });
 
       void this.reloadProfile();
@@ -180,6 +197,19 @@ export class AuthService {
     } catch (error) {
       return this.api.message(error);
     }
+  }
+
+  private applyTokens(tokens: TokenResponse): void {
+    this.session.updateTokens(tokens.accessToken, tokens.refreshToken, tokens.accessTokenExpiry);
+    const claims = this.readJwtClaims(tokens.accessToken);
+    this.session.updateTenant(
+      tokens.restaurantId ?? this.claimId(claims['restaurantId']),
+      tokens.branchId ?? this.claimId(claims['branchId']),
+    );
+  }
+
+  private claimId(value: unknown): string | null {
+    return typeof value === 'string' && value.length > 0 ? value : null;
   }
 
   private readJwtClaims(token: string): Record<string, unknown> {

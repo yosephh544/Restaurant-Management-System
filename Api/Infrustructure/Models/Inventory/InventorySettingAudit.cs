@@ -1,10 +1,12 @@
+using RestaurantManagement.Infrustructure.Models.Common;
+
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
 /// Append-only record of changes to global inventory configuration.
 /// Stores the previous and new value plus the administrator who made the change.
 /// </summary>
-public class InventorySettingAudit
+public class InventorySettingAudit : BranchScopedEntity
 {
     public Guid Id { get; set; }
 
