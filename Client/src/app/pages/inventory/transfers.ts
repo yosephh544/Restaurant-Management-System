@@ -175,7 +175,7 @@ interface TransferDraft {
 
     @if (draftOpen()) {
       <div class="modal-backdrop" (click)="closeDraft()">
-        <div class="modal" style="max-width: 860px" role="dialog" aria-modal="true" aria-labelledby="transfer-title" (click)="$event.stopPropagation()">
+        <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="transfer-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
               <h3 id="transfer-title">{{ 'Move stock' | t }}</h3>

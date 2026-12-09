@@ -1,0 +1,79 @@
+{
+  "shots": [],
+  "checks": {
+    "orderId": "ea5103ff-57a4-41ce-946a-cb90fa09b25f",
+    "kitchenBefore": [
+      {
+        "item": "Rice",
+        "qty": 10000,
+        "unit": "G"
+      },
+      {
+        "item": "Tomatoes",
+        "qty": 8,
+        "unit": "KG"
+      },
+      {
+        "item": "Coca-Cola 500ml",
+        "qty": 0,
+        "unit": "BOTTLE"
+      }
+    ],
+    "kitchenAfter": [
+      {
+        "item": "Rice",
+        "qty": 9600,
+        "unit": "G"
+      },
+      {
+        "item": "Tomatoes",
+        "qty": 7.6,
+        "unit": "KG"
+      },
+      {
+        "item": "Coca-Cola 500ml",
+        "qty": 0,
+        "unit": "BOTTLE"
+      }
+    ],
+    "mainAfter": [
+      {
+        "item": "Rice",
+        "qty": 65000,
+        "unit": "G",
+        "low": false,
+        "value": 164664.5
+      },
+      {
+        "item": "Tomatoes",
+        "qty": 22,
+        "unit": "KG",
+        "low": false,
+        "value": 1356.67
+      },
+      {
+        "item": "Coca-Cola 500ml",
+        "qty": 24,
+        "unit": "BOTTLE",
+        "low": true,
+        "value": 840
+      }
+    ],
+    "negativeProbe": {
+      "allowed": false,
+      "error": "POST /inventory/transfers -> 422 {\"success\":false,\"message\":\"One or more validation errors occurred.\",\"errorCode\":\"VALIDATION_ERROR\",\"errors\":{\"Lines\":[\"Not enough Tomatoes at Main Store: available 22 KG, requested 30 KG.\"]},\"timestamp\":\"2026-12-09T16:36:30.8399982Z\"}"
+    },
+    "purchases": [
+      {
+        "ref": "P-261209-001",
+        "total": 65650
+      }
+    ],
+    "transfers": [
+      {
+        "ref": "T-261209-001",
+        "total": 25826.33
+      }
+    ]
+  }
+}

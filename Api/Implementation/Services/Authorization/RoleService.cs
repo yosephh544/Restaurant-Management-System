@@ -63,6 +63,12 @@ public class RoleService : IRoleService
         if (unknown.Count > 0)
             throw new ValidationException("Permissions", $"Unknown permissions: {string.Join(", ", unknown)}.");
 
+        var reserved = requestedNames.Where(name => Permissions.SuperAdminOnly.Contains(name)).ToList();
+        if (reserved.Count > 0)
+            throw new ValidationException(
+                "Permissions",
+                $"Only the SuperAdmin can hold: {string.Join(", ", reserved)}.");
+
         var desiredIds = requestedNames.Select(name => permissionIds[name]).ToHashSet();
         var existing = role.RolePermissions.ToList();
 

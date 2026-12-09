@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Inventory &amp; Stock Tracking — User Manual · Majete Corner</title>
+<style>
+  :root {
+    --ink: #23211d;
+    --muted: #6f6a61;
+    --accent: #e2552f;
+    --accent-dark: #c64320;
+    --accent-soft: #fdeee9;
+    --line: #eae1d4;
+    --cream: #faf6f0;
+    --card: #ffffff;
+    --green: #237a57;
+    --amber: #9a6a12;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    font-size: 10.5pt;
+    line-height: 1.55;
+    background: #fff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  p { margin: 0 0 8px; }
+  strong { font-weight: 600; }
+  ul, ol { margin: 0 0 10px; padding-left: 20px; }
+  li { margin-bottom: 4px; }
+
+  /* ---------- Cover ---------- */
+  .cover {
+    height: 254mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background:
+      radial-gradient(1200px 500px at 110% -10%, #fbe6dc 0%, rgba(251,230,220,0) 60%),
+      var(--cream);
+    border-radius: 16px;
+    padding: 34px 38px;
+    border: 1px solid var(--line);
+  }
+  .brandline { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 12px;
+    background: var(--accent);
+    display: grid; place-items: center;
+    box-shadow: 0 6px 16px rgba(226, 85, 47, 0.35);
+  }
+  .logo svg { width: 26px; height: 26px; }
+  .brandline .name { font-size: 15pt; font-weight: 700; letter-spacing: -0.2px; }
+  .brandline .sub { font-size: 8pt; letter-spacing: 2.4px; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+
+  .cover-mid { margin-top: 8mm; }
+  .kicker {
+    display: inline-block;
+    font-size: 8.5pt; font-weight: 700; letter-spacing: 2.6px; text-transform: uppercase;
+    color: var(--accent-dark);
+    background: var(--accent-soft);
+    border: 1px solid #f6cdbe;
+    padding: 5px 12px; border-radius: 999px;
+    margin-bottom: 16px;
+  }
+  .cover-mid h1 {
+    font-size: 40pt; line-height: 1.04; letter-spacing: -1.4px;
+    margin: 0 0 14px; font-weight: 750;
+  }
+  .cover-mid h1 .thin { color: var(--accent); }
+  .lede { font-size: 12.5pt; color: #55514a; max-width: 130mm; line-height: 1.5; }
+  .cover-meta { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  .cover-meta span {
+    font-size: 8.5pt; font-weight: 600; color: #5c574e;
+    background: #fff; border: 1px solid var(--line);
+    padding: 6px 12px; border-radius: 8px;
+  }
+  .cover-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+  .cover-bottom .note { font-size: 8.5pt; color: var(--muted); max-width: 105mm; }
+  .cover-bottom .flow { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .cover-bottom .flow span {
+    font-size: 7.5pt; font-weight: 600; color: var(--accent-dark);
+    border: 1px solid #f2c4b4; background: #fff;
+    padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+  }
+
+  /* ---------- Structure ---------- */
+  .section { break-before: page; page-break-before: always; }
+  .toc { break-before: page; page-break-before: always; }
+
+  .sec-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 6px; }
+  .sec-num {
+    flex: none; width: 34px; height: 34px; border-radius: 10px;
+    background: var(--accent); color: #fff; font-weight: 700; font-size: 13pt;
+    display: grid; place-items: center; margin-top: 3px;
+  }
+  h2 { font-size: 19pt; margin: 0; letter-spacing: -0.5px; }
+  .sec-sub { color: var(--muted); font-size: 10pt; margin: 2px 0 0; }
+  .rule { height: 2px; background: linear-gradient(90deg, var(--accent), #f3c9b8 60%, transparent); border-radius: 2px; margin: 12px 0 16px; }
+
+  h3 { font-size: 12.5pt; margin: 16px 0 6px; letter-spacing: -0.2px; }
+  h3.first { margin-top: 0; }
+
+  /* ---------- Contents ---------- */
+  .toc h2 { margin-bottom: 4px; }
+  .toc-list { list-style: none; padding: 0; margin: 14px 0 0; counter-reset: toc; }
+  .toc-list li {
+    counter-increment: toc;
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 9px 2px; border-bottom: 1px dashed var(--line);
+    font-size: 11pt;
+  }
+  .toc-list li::before {
+    content: counter(toc, decimal-leading-zero);
+    font-size: 9pt; font-weight: 700; color: var(--accent);
+    width: 24px; flex: none;
+  }
+
+  /* ---------- Steps ---------- */
+  ol.steps { counter-reset: step; list-style: none; padding: 0; margin: 10px 0 12px; }
+  ol.steps > li {
+    counter-increment: step;
+    position: relative;
+    padding: 0 0 10px 34px;
+    margin: 0;
+  }
+  ol.steps > li::before {
+    content: counter(step);
+    position: absolute; left: 0; top: 0;
+    width: 23px; height: 23px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent-dark);
+    border: 1px solid #f2c4b4;
+    font-size: 8.5pt; font-weight: 700;
+    display: grid; place-items: center;
+  }
+  ol.steps > li:not(:last-child)::after {
+    content: ""; position: absolute; left: 11px; top: 26px; bottom: 2px;
+    width: 1px; background: #ecd9cf;
+  }
+
+  /* ---------- Figures ---------- */
+  figure {
+    margin: 12px 0 16px;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  figure img {
+    width: 100%; display: block;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(35, 33, 29, 0.10);
+  }
+  figcaption {
+    margin-top: 7px; font-size: 8.5pt; color: var(--muted); line-height: 1.45;
+  }
+  figcaption b { color: var(--accent-dark); font-weight: 700; }
+
+  /* ---------- Callouts ---------- */
+  .callout {
+    display: flex; gap: 10px;
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 10px 13px;
+    margin: 10px 0 14px;
+    font-size: 9.5pt;
+    break-inside: avoid;
+  }
+  .callout .tag {
+    flex: none; font-size: 7.5pt; font-weight: 700; letter-spacing: 1.4px;
+    text-transform: uppercase; color: var(--accent-dark); margin-top: 2px; min-width: 44px;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout.green { border-left-color: var(--green); }
+  .callout.green .tag { color: var(--green); }
+
+  /* ---------- Tables ---------- */
+  table.tbl {
+    width: 100%; border-collapse: collapse; margin: 10px 0 16px;
+    font-size: 9pt;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .tbl th {
+    text-align: left; font-size: 7.5pt; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--muted); font-weight: 700;
+    border-bottom: 1.5px solid var(--line);
+    padding: 6px 8px;
+  }
+  .tbl td {
+    padding: 6px 8px; border-bottom: 1px solid #f1eadf;
+    vertical-align: top;
+  }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tbl .pill {
+    display: inline-block; font-size: 7pt; font-weight: 700; letter-spacing: 0.8px;
+    padding: 2px 8px; border-radius: 999px; text-transform: uppercase;
+  }
+  .pill.ok { background: #e3f3ec; color: #1d6a4c; }
+  .pill.low { background: #faeed3; color: #8a5d0d; }
+
+  .kv { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .kv span {
+    font-size: 8.5pt; background: #fff; border: 1px solid var(--line);
+    border-radius: 7px; padding: 4px 10px; color: #565148;
+  }
+  .kv b { color: var(--ink); }
+  .formula {
+    font-family: "Cascadia Code", Consolas, monospace;
+    background: #f7f2ea; border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 11px; font-size: 8.6pt;
+    margin: 8px 0 12px; line-height: 1.5;
+  }
+  .checklist { list-style: none; padding: 0; margin: 8px 0 14px; }
+  .checklist li {
+    position: relative; padding: 6px 0 6px 26px;
+    border-bottom: 1px dashed var(--line); break-inside: avoid;
+  }
+  .checklist li::before {
+    content: ""; position: absolute; left: 2px; top: 9px;
+    width: 11px; height: 11px; border: 1.5px solid #c9bfae; border-radius: 3px;
+  }
+  .two-col { display: flex; gap: 18px; align-items: flex-start; }
+  .two-col > div { flex: 1; }
+  .small { font-size: 9pt; color: var(--muted); }
+  .keep { break-inside: avoid; page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<!-- ================= COVER ================= -->
+<div class="cover">
+  <div>
+    <div class="brandline">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 3v7a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3"/>
+          <path d="M9 12v9"/>
+          <path d="M17 3c-1.7 1.4-2.5 3.2-2.5 5.4 0 1.8.8 3.1 2.5 3.6V21"/>
+        </svg>
+      </div>
+      <div>
+        <div class="name">Majete Corner</div>
+        <div class="sub">Restaurant Management System</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-mid">
+    <span class="kicker">User Manual</span>
+    <h1>Inventory &amp;<br><span class="thin">Stock Tracking</span></h1>
+    <p class="lede">Set up your stock catalogue, record opening counts and deliveries, move stock to the kitchen, link recipes, and follow every balance — with step-by-step instructions and screenshots.</p>
+    <div class="cover-meta">
+      <span>December 2026 · Version 1.0</span>
+      <span>16 annotated screenshots</span>
+      <span>Verified end-to-end</span>
+    </div>
+  </div>
+
+  <div class="cover-bottom">
+    <p class="note">Written for restaurant owners, managers and storekeepers using the Inventory module. All examples use Ethiopian Birr (ETB) and the seeded Main Store and Kitchen locations.</p>
+    <div class="flow">
+      <span>Catalogue</span><span>Opening stock</span><span>Purchases</span><span>Transfers</span><span>Recipes</span><span>Monitoring</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================= CONTENTS ================= -->
+<div class="toc">
+  <div class="sec-head">
+    <div class="sec-num">00</div>
+    <div>
+      <h2>Contents</h2>
+      <p class="sec-sub">What this manual covers and the order to follow.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <ol class="toc-list">
+    <li><span>Before you begin: enable Inventory and know your roles</span></li>
+    <li><span>Understand the stock model: units, locations, costing</span></li>
+    <li><span>Build the catalogue: categories, items and conversions</span></li>
+    <li><span>Record opening stock</span></li>
+    <li><span>Monitor balances and low stock</span></li>
+    <li><span>Record purchases (deliveries)</span></li>
+    <li><span>Move stock to the kitchen or bar</span></li>
+    <li><span>Link recipes and let orders consume stock</span></li>
+    <li><span>The daily stock-tracking routine</span></li>
+    <li><span>Reference, rules and troubleshooting</span></li>
+  </ol>
+
+  <div class="callout">
+    <span class="tag">How to read</span>
+    <p>Numbered steps follow the same labels you see on screen. Screenshots show a real, working example: three items, an opening count, one delivery, one transfer to the kitchen, and two Rice Bowls prepared. Use the figures to check you are on the right page.</p>
+  </div>
+</div>
+
+<!-- ================= 1. BEFORE YOU BEGIN ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">1</div>
+    <div>
+      <h2>Before you begin</h2>
+      <p class="sec-sub">Turn the module on and confirm the people who will use it.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">1.1 Enable the Inventory module</h3>
+  <p>Inventory is optional and can be switched off without affecting orders or billing. Only a <strong>Super Admin</strong> can enable it.</p>
+  <ol class="steps">
+    <li>Open <strong>Settings</strong> from the left sidebar (owner administration).</li>
+    <li>Find the <strong>Inventory</strong> card — it shows an <strong>Enabled</strong> or <strong>Disabled</strong> badge.</li>
+    <li>Switch on <strong>Inventory module</strong>.</li>
+    <li>Optionally switch on <strong>Block preparation on insufficient stock</strong> (see the note below).</li>
+    <li>Click <strong>Save inventory settings</strong>. The Inventory menu appears for users who have access.</li>
+  </ol>
+
+  <figure>
+    <img src="assets/16-settings-inventory.png" alt="Settings page with the Inventory card, module switch and options" />
+    <figcaption><b>Figure 1.</b> Settings → Inventory. The module switch, the preparation-blocking option and the adjustment approval threshold live here. This manual's test data was recorded with the module enabled and preparation blocking off.</figcaption>
+  </figure>
+
+  <div class="callout">
+    <span class="tag">Option</span>
+    <p><strong>Block preparation on insufficient stock.</strong> Off (the default for this guide): a ticket can start even when recipe ingredients are short — the shortage is shown as a warning. On: the kitchen or bar cannot start preparing a ticket unless every recipe ingredient is available.</p>
+  </div>
+
+  <h3>1.2 Who can do what</h3>
+  <table class="tbl">
+    <thead><tr><th>Task</th><th>Who</th></tr></thead>
+    <tbody>
+      <tr><td>Enable the module, choose preparation blocking and the approval threshold</td><td>Super Admin (Settings page)</td></tr>
+      <tr><td>Categories, items and units, opening stock, purchases, transfers, recipes</td><td>Users whose role includes the Inventory permissions — typically Owner, Manager or Storekeeper</td></tr>
+      <tr><td>Trigger stock consumption</td><td>Kitchen and bar staff, indirectly, by moving tickets to <strong>Preparing</strong></td></tr>
+      <tr><td>View balances and low-stock lists</td><td>Any user with Inventory access</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout green">
+    <span class="tag">Tip</span>
+    <p>If the Inventory menu is missing, either the module is disabled or the signed-in role lacks Inventory permissions. Confirm both before raising a support ticket.</p>
+  </div>
+</section>
+
+<!-- ================= 2. STOCK MODEL ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">2</div>
+    <div>
+      <h2>Understand the stock model</h2>
+      <p class="sec-sub">Four ideas explain every number the module shows.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">Base unit — the smallest unit you keep stock in</h3>
+  <p>Every item has one <strong>base unit</strong>. All balances, minimum levels and consumption are stored in that unit. For rice the base unit might be <strong>Gram (G)</strong>; you still buy it by the kilogram because a kilogram is a <em>purchase unit</em> with a conversion factor.</p>
+
+  <h3>Purchase units — larger packages convert to the base unit</h3>
+  <p>On the item you can tick the units staff may use, give each a <strong>factor to base</strong>, and mark one as the default purchase unit. Example: Rice with base Gram, purchase unit Kilogram, factor 1000. Entering <strong>25 KG</strong> records <strong>25,000 G</strong> of stock.</p>
+
+  <h3>Locations — the same items live in more than one place</h3>
+  <p>Balances are kept per location: <strong>Main Store</strong>, <strong>Kitchen Store</strong> and the bar. Purchases and opening counts land in the store; transfers move stock into the kitchen; recipes consume from the kitchen.</p>
+
+  <h3>Average cost — what the stock is worth</h3>
+  <p>Each item and location keeps a weighted average cost per base unit. Opening stock sets it; every purchase blends it; transfers carry the source cost with them. Value on the stock screens is always <strong>on hand × average cost</strong>.</p>
+
+  <div class="formula">New average cost = (existing qty × existing avg + received qty × unit cost)<br>÷ (existing qty + received qty) &nbsp;&nbsp;— all quantities in the base unit</div>
+
+  <h3>Worked example used throughout this manual</h3>
+  <table class="tbl">
+    <thead><tr><th>Item</th><th>Base unit</th><th>Purchase units</th><th>Minimum level</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Rice</strong></td><td>Gram (G)</td><td>Kilogram (KG) ×1000</td><td>10,000 G</td></tr>
+      <tr><td><strong>Tomatoes</strong></td><td>Kilogram (KG)</td><td>—</td><td>5 KG</td></tr>
+      <tr><td><strong>Coca-Cola 500ml</strong></td><td>Bottle (BOTTLE)</td><td>—</td><td>30 BOTTLE</td></tr>
+    </tbody>
+  </table>
+
+  <table class="tbl">
+    <thead><tr><th>Event</th><th>Effect on stock</th></tr></thead>
+    <tbody>
+      <tr><td>Opening stock</td><td>Adds the starting quantity at the cost you enter; sets the first average cost.</td></tr>
+      <tr><td>Purchase</td><td>Adds quantity at the chosen location and re-averages the cost.</td></tr>
+      <tr><td>Transfer</td><td>Removes quantity at the source and adds the same quantity at the destination, at the source average cost. Total value does not change.</td></tr>
+      <tr><td>Recipe consumption</td><td>Removes each ingredient from the Kitchen Store when a ticket starts preparing.</td></tr>
+      <tr><td>Low-stock flag</td><td>Shown as <strong>LOW</strong> when on hand is at or below the item's minimum level.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <span class="tag">Note</span>
+    <p>A location's <strong>Stock value</strong> badge sums quantity × average cost across the items shown. Values are in Ethiopian Birr (ETB) and use two decimals for money.</p>
+  </div>
+</section>
+
+<!-- ================= 3. CATALOGUE ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">3</div>
+    <div>
+      <h2>Build the catalogue</h2>
+      <p class="sec-sub">Categories group items; items define units and minimum levels.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">3.1 Open the Inventory workspace</h3>
+  <p>Click <strong>Inventory</strong> in the sidebar. The module opens on <strong>Items</strong> — the catalogue tab. The other tabs are the two stock locations, Purchases, Transfers and Recipes. On a fresh database the counts are zero and the table invites you to add items.</p>
+
+  <figure>
+    <img src="assets/01-items-empty.png" alt="Empty Items &amp; categories page with zero items" />
+    <figcaption><b>Figure 2.</b> Items &amp; categories before setup: 0 items, the five seeded categories, and the empty-state hint. The tab bar is the fastest way to move between stock, purchases, transfers and recipes.</figcaption>
+  </figure>
+
+  <h3>3.2 Create a category (optional but recommended)</h3>
+  <ol class="steps">
+    <li>Click <strong>+ Category</strong>. The <strong>New category</strong> dialog opens.</li>
+    <li>Type the <strong>Name</strong> — for example <em>Staples</em>. An Amharic name, description, display order and active switch are optional.</li>
+    <li>Click <strong>Save category</strong>. The category chip appears next to the item filters.</li>
+  </ol>
+
+  <figure>
+    <img src="assets/02-category-modal.png" alt="New category dialog with Staples filled in" />
+    <figcaption><b>Figure 3.</b> New category dialog. Categories drive the filter chips and make counts and reports easier to read; they do not affect stock maths.</figcaption>
+  </figure>
+
+  <h3>3.3 Add an item with its units</h3>
+  <ol class="steps">
+    <li>Click <strong>+ Add item</strong>.</li>
+    <li>Enter the <strong>Name</strong> (the Amharic name is optional but shows on screens beside it).</li>
+    <li>Pick a <strong>Category</strong> and the <strong>Base unit</strong> — the smallest unit you keep stock in.</li>
+    <li>Set the <strong>Minimum level</strong> in base units. This is the trigger for the LOW badge; for rice, 10,000 G means 10 KG.</li>
+    <li>In <strong>Units and conversions</strong>, tick the larger units staff may enter, give each a <strong>Factor to base</strong>, and mark the <strong>Default purchase</strong> unit. Rice: Kilogram, factor 1000, default purchase.</li>
+    <li>Click <strong>Save item</strong>.</li>
+  </ol>
+
+  <figure>
+    <img src="assets/03-item-modal.png" alt="New inventory item dialog for Rice with Kilogram conversion" />
+    <figcaption><b>Figure 4.</b> New inventory item. Base unit Gram, purchase unit Kilogram with factor 1000 and the default-purchase radio selected. Minimum level 10,000 G makes the kitchen reorder before rice runs out.</figcaption>
+  </figure>
+
+  <div class="callout">
+    <span class="tag">Rule</span>
+    <p>The conversion factor is <em>how many base units are in one of that unit</em>. If a sack holds 5 kg and your base unit is kg, create a SACK unit with factor 5. Wrong factors multiply errors in every balance and cost.</p>
+  </div>
+
+  <h3>3.4 Review the catalogue</h3>
+  <p>Saved items appear in the table with category, SKU, base unit, purchase units, minimum level and status. Filter by category chip, search by name, or click <strong>Edit</strong> to change an item. The summary cards count tracked items, categories and active items.</p>
+
+  <figure>
+    <img src="assets/04-items-list.png" alt="Items list with Rice, Tomatoes and Coca-Cola" />
+    <figcaption><b>Figure 5.</b> Three active items. Rice shows its purchase unit <em>KG ×1000</em>; minimum levels are stored in base units (10,000 G, 5 KG, 30 BOTTLE). "Item added" toasts confirm each save.</figcaption>
+  </figure>
+</section>
+
+<!-- ================= 4. OPENING STOCK ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">4</div>
+    <div>
+      <h2>Record opening stock</h2>
+      <p class="sec-sub">Count what you already have, once, before day-to-day movements begin.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">When to use it</h3>
+  <p>Opening stock is the starting balance for a location — the physical count on the day you go live. Post it once, per item, per location. It stays in the movement history, so later purchases and transfers build on it.</p>
+
+  <ol class="steps">
+    <li>Open the location you are counting — <strong>Main Store</strong> or <strong>Kitchen Store</strong>.</li>
+    <li>Click <strong>+ Opening stock</strong>.</li>
+    <li>Choose the <strong>Item</strong>. The <strong>Unit</strong> list offers the base unit and any purchase units you ticked.</li>
+    <li>Enter the <strong>Quantity</strong>, and the <strong>Cost per unit (ETB)</strong> for that unit.</li>
+    <li>Add a <strong>Note</strong> such as "Opening count", then click <strong>Post stock</strong>.</li>
+  </ol>
+
+  <p>The dialog footer previews <em>Location</em> and the resulting <em>Value</em> before you commit, so you can catch a wrong unit or factor immediately.</p>
+
+  <figure>
+    <img src="assets/05-opening-modal.png" alt="Post opening stock dialog for rice, 50 kg at 2500" />
+    <figcaption><b>Figure 6.</b> Post opening stock in Main Store: 50 KG of rice at 2,500 per KG → 125,000.00. The value preview and location confirm exactly what will be recorded.</figcaption>
+  </figure>
+
+  <div class="callout">
+    <span class="tag">Tip</span>
+    <p>Post each item's real count with its real purchase price. If you do not know a cost, enter your best supplier price — the average cost is later blended with actual purchase costs, and stock value depends on it.</p>
+  </div>
+
+  <h3>This manual's opening count</h3>
+  <table class="tbl">
+    <thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Cost per unit</th><th class="num">Value</th></tr></thead>
+    <tbody>
+      <tr><td>Rice</td><td class="num">50 KG (50,000 G)</td><td class="num">2,500 / KG</td><td class="num">125,000.00</td></tr>
+      <tr><td>Tomatoes</td><td class="num">20 KG</td><td class="num">60 / KG</td><td class="num">1,200.00</td></tr>
+      <tr><td>Coca-Cola 500ml</td><td class="num">24 BOTTLE</td><td class="num">35 / BOTTLE</td><td class="num">840.00</td></tr>
+      <tr><td><strong>Total stock value</strong></td><td class="num"></td><td class="num"></td><td class="num"><strong>127,040.00</strong></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 5. MONITOR ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">5</div>
+    <div>
+      <h2>Monitor balances and low stock</h2>
+      <p class="sec-sub">The Main Store and Kitchen Store tabs are your live stock screens.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">5.1 Read a location screen</h3>
+  <p>Each location tab shows three summary cards and one row per item:</p>
+  <table class="tbl">
+    <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Items counted</strong></td><td>Items with a balance at this location (zero-balance items included until filtered).</td></tr>
+      <tr><td><strong>Low stock</strong></td><td>Items at or below their minimum level.</td></tr>
+      <tr><td><strong>Stock value</strong></td><td>On hand × average cost, summed across items.</td></tr>
+      <tr><td><strong>On hand</strong></td><td>Quantity in the base unit, or in the display unit when it divides evenly.</td></tr>
+      <tr><td><strong>Avg cost / Value</strong></td><td>Weighted average per base unit, and quantity × that cost.</td></tr>
+      <tr><td><strong>Status</strong></td><td><span class="pill ok">OK</span> above the minimum, <span class="pill low">LOW</span> at or below it.</td></tr>
+    </tbody>
+  </table>
+
+  <figure>
+    <img src="assets/06-stock-main.png" alt="Main Store balances for rice, tomatoes and cola" />
+    <figcaption><b>Figure 7.</b> Main Store right after the opening count. Rice shows 50,000 G at 2.50/G (125,000.00); cola is LOW because 24 bottles are under the 30-bottle minimum. The toast confirms "Opening stock posted".</figcaption>
+  </figure>
+
+  <h3>5.2 Find problems fast</h3>
+  <ol class="steps">
+    <li>Type in <strong>Search stock</strong> to filter by item name.</li>
+    <li>Click <strong>Low stock</strong> to show only items needing a purchase. The pill turns dark while the filter is active.</li>
+    <li>Click <strong>Hide zero</strong> to hide items with no balance at this location.</li>
+    <li>Use <strong>Clear filters</strong> to return to the full list.</li>
+  </ol>
+
+  <figure>
+    <img src="assets/07-stock-low.png" alt="Main Store filtered to low stock showing cola only" />
+    <figcaption><b>Figure 8.</b> Low-stock filter: only Coca-Cola remains (24 of 30 minimum). Use this view before placing supplier orders.</figcaption>
+  </figure>
+
+  <div class="callout green">
+    <span class="tag">Routine</span>
+    <p>Check the two location tabs once per shift. Anything marked LOW is your shopping list; anything that should not be there signals a missing transfer or a recipe quantity to review.</p>
+  </div>
+</section>
+
+<!-- ================= 6. PURCHASES ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">6</div>
+    <div>
+      <h2>Record purchases</h2>
+      <p class="sec-sub">Deliveries add stock and blend the average cost.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">6.1 Post a delivery</h3>
+  <ol class="steps">
+    <li>Open the <strong>Purchases</strong> tab and click <strong>+ New purchase</strong>.</li>
+    <li>Choose the <strong>Location</strong> receiving the goods (normally Main Store) and the <strong>Received date</strong>.</li>
+    <li>Add an optional <strong>Note</strong> — supplier, invoice number or "Weekly delivery".</li>
+    <li>For each line: pick the <strong>Item</strong>, the <strong>Unit</strong> you are entering (e.g. KG), the <strong>Quantity</strong> and the <strong>Cost per unit (ETB)</strong>.</li>
+    <li>Click <strong>+ Add line</strong> for more items. The dialog shows each line total and the receipt total live.</li>
+    <li>Click <strong>Record purchase</strong>. Stock, average cost and the receipt are updated together.</li>
+  </ol>
+
+  <figure>
+    <img src="assets/08-purchase-modal.png" alt="Record a purchase dialog with rice and tomatoes lines" />
+    <figcaption><b>Figure 9.</b> Record a purchase: 25 KG rice at 2,600 and 10 KG tomatoes at 65. Line totals and the 65,650.00 receipt total are calculated as you type; quantities are converted to base units on save.</figcaption>
+  </figure>
+
+  <div class="callout">
+    <span class="tag">Cost</span>
+    <p>Enter the cost in the unit you selected — 2,600 per <em>KG</em> becomes 2.60 per <em>G</em> before it is averaged. Mixing units in the cost field is the most common cause of inflated stock value.</p>
+  </div>
+
+  <h3>6.2 What the purchase did to the averages</h3>
+  <table class="tbl">
+    <thead><tr><th>Item</th><th class="num">Before</th><th class="num">Received</th><th class="num">New on hand</th><th class="num">New average</th></tr></thead>
+    <tbody>
+      <tr><td>Rice</td><td class="num">50,000 G @ 2.50</td><td class="num">25,000 G @ 2.60</td><td class="num">75,000 G</td><td class="num">2.53 / G</td></tr>
+      <tr><td>Tomatoes</td><td class="num">20 KG @ 60.00</td><td class="num">10 KG @ 65.00</td><td class="num">30 KG</td><td class="num">61.67 / KG</td></tr>
+    </tbody>
+  </table>
+
+  <h3>6.3 Review past receipts</h3>
+  <p>The Purchases tab lists receipts newest first, each with an auto reference like <strong>P-261209-001</strong> (P · date · sequence). Search by reference or note, filter by location and date range, and expand a row with <strong>View</strong> to see its lines, base quantities, unit costs and totals.</p>
+
+  <figure>
+    <img src="assets/09-purchases-list.png" alt="Purchases list with one receipt expanded" />
+    <figcaption><b>Figure 10.</b> Purchase P-261209-001 expanded: 2 items, 65,650.00 total. Base quantities (25,000 G / 10 KG) prove the unit conversion was applied at save time.</figcaption>
+  </figure>
+</section>
+
+<!-- ================= 7. TRANSFERS ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">7</div>
+    <div>
+      <h2>Move stock to the kitchen or bar</h2>
+      <p class="sec-sub">Transfers shift quantity between locations without changing total value.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">7.1 Post a transfer</h3>
+  <ol class="steps">
+    <li>Open the <strong>Transfers</strong> tab and click <strong>+ New transfer</strong>.</li>
+    <li>Choose <strong>From</strong> and <strong>To</strong> locations — typically Main Store → Kitchen.</li>
+    <li>Add an optional <strong>Note</strong> such as "Kitchen prep".</li>
+    <li>For each line: pick the <strong>Item</strong>, the <strong>Unit</strong>, and the <strong>Quantity</strong>. The dialog shows the base quantity it will move.</li>
+    <li>Click <strong>Post transfer</strong>. Both movements post together.</li>
+  </ol>
+
+  <figure>
+    <img src="assets/10-transfer-modal.png" alt="Move stock dialog from Main Store to Kitchen" />
+    <figcaption><b>Figure 11.</b> Move stock: 10 KG rice and 8 KG tomatoes from Main Store to Kitchen. Base quantities (10,000 G and 8) are previewed before posting; the destination inherits the source average cost.</figcaption>
+  </figure>
+
+  <div class="callout">
+    <span class="tag">Rule</span>
+    <p>Transfers always require enough stock at the source. If you ask for more than is on hand, the whole transfer is rejected with a message such as <em>"Not enough Tomatoes at Main Store: available 22 KG, requested 30 KG."</em> This applies even when preparation blocking is off.</p>
+  </div>
+
+  <h3>7.2 What the transfer recorded</h3>
+  <table class="tbl">
+    <thead><tr><th>Item</th><th class="num">Moved</th><th class="num">Carried value</th></tr></thead>
+    <tbody>
+      <tr><td>Rice</td><td class="num">10 KG (10,000 G)</td><td class="num">25,333.00</td></tr>
+      <tr><td>Tomatoes</td><td class="num">8 KG</td><td class="num">493.33</td></tr>
+      <tr><td><strong>Transfer total</strong></td><td class="num"></td><td class="num"><strong>25,826.33</strong></td></tr>
+    </tbody>
+  </table>
+  <p>Main Store keeps 65,000 G of rice and 22 KG of tomatoes; the kitchen gains the moved quantities. The combined stock value of both locations is unchanged.</p>
+
+  <figure>
+    <img src="assets/11-transfers-list.png" alt="Transfers list with T-261209-001 expanded" />
+    <figcaption><b>Figure 12.</b> Transfer T-261209-001 expanded: Main Store → Kitchen, note "Kitchen prep", value 25,826.33. Each transfer gets the same date-based reference pattern as purchases.</figcaption>
+  </figure>
+
+  <h3>7.3 Confirm the kitchen received it</h3>
+  <p>Open the <strong>Kitchen Store</strong> tab. The transferred items appear with the source average cost and a LOW badge where the kitchen balance is still under the minimum.</p>
+
+  <figure>
+    <img src="assets/12-stock-kitchen.png" alt="Kitchen Store after the transfer" />
+    <figcaption><b>Figure 13.</b> Kitchen Store before service: rice 10,000 G (LOW — exactly at its minimum), tomatoes 8 KG, cola untouched at 0. Stock value 25,826.33 matches the transfer.</figcaption>
+  </figure>
+</section>
+
+<!-- ================= 8. RECIPES ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">8</div>
+    <div>
+      <h2>Link recipes, let orders consume stock</h2>
+      <p class="sec-sub">Recipes turn prepared tickets into automatic kitchen deductions.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">8.1 Create a recipe</h3>
+  <ol class="steps">
+    <li>Open the <strong>Recipes</strong> tab. Every menu item is listed with its price and whether it has a recipe.</li>
+    <li>Click <strong>Edit recipe</strong> on the menu item — here, <em>Rice Bowl</em>.</li>
+    <li>Click <strong>+ Add ingredient</strong> and choose each kitchen item.</li>
+    <li>Enter the <strong>Quantity per item</strong> in that ingredient's base unit — 200 G of rice, 0.2 KG of tomatoes.</li>
+    <li>Watch <strong>Kitchen unit cost</strong> and <strong>Line cost</strong> fill in from current kitchen averages, and <strong>Estimated cost per item</strong> total up.</li>
+    <li>Click <strong>Save recipe</strong>.</li>
+  </ol>
+
+  <figure>
+    <img src="assets/13-recipe-modal.png" alt="Recipe editor for Rice Bowl with two ingredients and costs" />
+    <figcaption><b>Figure 14.</b> Recipe · Rice Bowl: 200 G rice (2.53/G → 506.66) and 0.2 KG tomatoes (61.67/KG → 12.33), estimated 518.99 per portion. Costs appear once the recipe lines are saved and kitchen averages exist.</figcaption>
+  </figure>
+
+  <div class="callout">
+    <span class="tag">Note</span>
+    <p>Recipe quantities are always in the ingredient's base unit, and stock is always taken from the <strong>Kitchen Store</strong> — which is why transferring ingredients before service matters.</p>
+  </div>
+
+  <h3>8.2 The recipe in the list</h3>
+  <p>The Recipes tab shows the ingredient count and the estimated cost per portion, and the <strong>Only items with a recipe</strong> checkbox hides the rest. Use <strong>Search menu items</strong> on long menus.</p>
+
+  <figure>
+    <img src="assets/14-recipes-list.png" alt="Recipes list showing Rice Bowl with 2 ingredients and 518.99 cost" />
+    <figcaption><b>Figure 15.</b> Rice Bowl linked to 2 ingredients with an estimated cost of 518.99 against a 280.00 price — a quick margin check for every dish.</figcaption>
+  </figure>
+
+  <h3>8.3 Automatic consumption</h3>
+  <ol class="steps">
+    <li>A waiter creates an order containing recipe items — for example 2 × Rice Bowl.</li>
+    <li>The kitchen or bar moves the ticket to <strong>Preparing</strong>.</li>
+    <li>The module deducts each recipe line × quantity from the Kitchen Store and records the movement with the cost at that moment.</li>
+  </ol>
+  <p>Two Rice Bowls consumed <strong>400 G of rice</strong> and <strong>0.4 KG of tomatoes</strong>. The kitchen screen reflects that immediately:</p>
+
+  <figure>
+    <img src="assets/15-kitchen-after-consumption.png" alt="Kitchen Store after preparing two rice bowls" />
+    <figcaption><b>Figure 16.</b> Kitchen after two Rice Bowls: rice fell from 10,000 G to 9,600 G, tomatoes from 8 KG to 7.6 KG, and stock value from 25,826.33 to 24,788.35 — the exact recipe cost of the two portions.</figcaption>
+  </figure>
+
+  <div class="callout">
+    <span class="tag">Control</span>
+    <p>With <strong>Block preparation on insufficient stock</strong> enabled in Settings, a ticket cannot start if the kitchen lacks any recipe ingredient. With it off, preparation continues and the shortage is surfaced as a warning, so the team is never stopped mid-service.</p>
+  </div>
+</section>
+
+<!-- ================= 9. DAILY ROUTINE ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">9</div>
+    <div>
+      <h2>The daily stock-tracking routine</h2>
+      <p class="sec-sub">A short loop that keeps balances trustworthy.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">Every morning</h3>
+  <ul class="checklist">
+    <li>Open <strong>Main Store</strong> and <strong>Kitchen Store</strong>; scan the LOW badges.</li>
+    <li>Use the <strong>Low stock</strong> filter to build the day's purchase list.</li>
+    <li>Confirm the kitchen has enough ingredients for the day's recipes; transfer more from the store if needed.</li>
+  </ul>
+
+  <h3>At every delivery</h3>
+  <ul class="checklist">
+    <li>Record the purchase the moment goods are checked in — location, date, unit, quantity and cost.</li>
+    <li>Compare the receipt total in the dialog with the supplier invoice before clicking <strong>Record purchase</strong>.</li>
+    <li>Expand the saved receipt once to confirm base quantities match what you physically received.</li>
+  </ul>
+
+  <h3>Before and during service</h3>
+  <ul class="checklist">
+    <li>Transfer ingredients to the Kitchen Store (and bar items to the bar) before the first order.</li>
+    <li>Let tickets drive consumption — never key recipe deductions by hand; moving a ticket to <strong>Preparing</strong> does it.</li>
+    <li>If a transfer is rejected, correct the quantity or the unit; do not work around it.</li>
+  </ul>
+
+  <h3>At close of day (or weekly)</h3>
+  <ul class="checklist">
+    <li>Review both location screens: do on-hand figures agree with the physical shelf?</li>
+    <li>Check that LOW items were actually reordered.</li>
+    <li>For a new dish, add its recipe so future orders deduct stock automatically.</li>
+    <li>Spot-check dish margins using the Recipes tab's estimated cost against the selling price.</li>
+  </ul>
+
+  <table class="tbl">
+    <thead><tr><th>Signal</th><th>Likely meaning</th><th>First action</th></tr></thead>
+    <tbody>
+      <tr><td>Item LOW in Main Store</td><td>Consumed by transfers, below minimum</td><td>Reorder or adjust the minimum level</td></tr>
+      <tr><td>Kitchen holds stock the store never sent</td><td>Opening count posted in the wrong location, or a missing transfer</td><td>Post the transfer that should have happened</td></tr>
+      <tr><td>Ingredients drop faster than sales</td><td>Recipe quantity too high, or waste not reflected</td><td>Review the recipe lines in the Recipes tab</td></tr>
+      <tr><td>Stock value jumped after a purchase</td><td>Cost entered per a larger unit (e.g. per KG while using G)</td><td>Re-check the cost unit on the receipt; edit is not available, so record carefully</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 10. REFERENCE ================= -->
+<section class="section">
+  <div class="sec-head">
+    <div class="sec-num">10</div>
+    <div>
+      <h2>Reference and troubleshooting</h2>
+      <p class="sec-sub">Rules behind the numbers, and what to do when something looks wrong.</p>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <h3 class="first">10.1 Numbers and statuses</h3>
+  <table class="tbl">
+    <thead><tr><th>Thing</th><th>Definition</th></tr></thead>
+    <tbody>
+      <tr><td>On hand</td><td>Base-unit quantity for the item at that location.</td></tr>
+      <tr><td>Average cost</td><td>Weighted average per base unit, blended on every purchase.</td></tr>
+      <tr><td>Stock value</td><td>On hand × average cost, in ETB with two decimals.</td></tr>
+      <tr><td>LOW</td><td>On hand ≤ minimum level. Being exactly at the minimum still counts as LOW.</td></tr>
+      <tr><td>Purchase reference</td><td><strong>P-YYMMDD-NNN</strong>, e.g. P-261209-001.</td></tr>
+      <tr><td>Transfer reference</td><td><strong>T-YYMMDD-NNN</strong>, e.g. T-261209-001.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10.2 Who can do what, precisely</h3>
+  <ul>
+    <li><strong>Inventory settings</strong> (on/off, preparation blocking, adjustment approval threshold): Super Admin only.</li>
+    <li><strong>Catalogue, opening stock, purchases, transfers, recipes:</strong> users whose role carries the matching Inventory permission; the module hides the menu entirely when the restaurant has it disabled.</li>
+    <li><strong>Consumption:</strong> never a manual action — it follows the ticket's move to Preparing.</li>
+  </ul>
+
+  <h3>10.3 Troubleshooting</h3>
+  <table class="tbl">
+    <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>"The inventory module is disabled for this restaurant."</td><td>Settings switch is off</td><td>Super Admin enables <strong>Inventory module</strong> and saves.</td></tr>
+      <tr><td>Inventory menu not visible</td><td>Module disabled, or role lacks Inventory permissions</td><td>Enable the module; verify the role's permissions.</td></tr>
+      <tr><td>"Not enough {item} at {location}: available …, requested …"</td><td>Transfer exceeds the source balance, or the unit/factor is wrong</td><td>Reduce the quantity, transfer from another location, or fix the unit.</td></tr>
+      <tr><td>Item never shows LOW</td><td>Minimum level left at 0, or LOW filter not applied</td><td>Set a minimum in base units; click <strong>Low stock</strong>.</td></tr>
+      <tr><td>Item missing from a location screen</td><td>No balance there yet, or <strong>Hide zero</strong> is active</td><td>Transfer or post opening stock; clear filters.</td></tr>
+      <tr><td>Recipe costs show 0.00 / —</td><td>No kitchen stock yet, or lines not saved</td><td>Transfer ingredients to the kitchen and save the recipe.</td></tr>
+      <tr><td>Costs look inflated after a delivery</td><td>Cost entered per a larger unit than selected</td><td>Match the cost unit to the unit dropdown; re-check the receipt lines.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10.4 Limits to keep in mind</h3>
+  <ul>
+    <li>Opening stock is a starting entry; it is not a correction tool. Count differences during trading need a documented adjustment, not a second opening post.</li>
+    <li>Transfers never allow negative source stock; there is no override.</li>
+    <li>Recipe deduction happens at the moment preparation starts, at the average cost of that moment.</li>
+    <li>Stock screens show the latest recorded movements; a ticket that has not been started has not yet consumed anything.</li>
+  </ul>
+
+  <div class="callout green">
+    <span class="tag">Done</span>
+    <p>You now have the full loop: catalogue → opening stock → purchases → transfers → recipes → automatic consumption → monitoring. Repeating the daily routine in section 9 is all that is needed to keep the numbers trustworthy.</p>
+  </div>
+</section>
+
+</body>
+</html>

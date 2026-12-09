@@ -45,6 +45,12 @@ public static class Permissions
     /// <summary>SuperAdmin-only toggle for inventory module configuration.</summary>
     public const string SettingsInventoryManage = "settings.inventory.manage";
 
+    /// <summary>Permissions only the SuperAdmin may hold; never granted to Owner or staff roles.</summary>
+    public static readonly IReadOnlySet<string> SuperAdminOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        SettingsInventoryManage
+    };
+
     public const string InventoryView = "inventory.view";
     public const string InventoryItemsManage = "inventory.items.manage";
     public const string InventoryPurchase = "inventory.purchase";

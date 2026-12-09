@@ -2046,6 +2046,16 @@ svg {
   box-shadow: none;
 }
 
+/* Line-item tables: keep dropdown text readable instead of collapsing to the
+   arrow padding when the table distributes column widths. */
+.modal .table .select {
+  min-width: 64px;
+}
+
+.modal .table tbody td:first-child .select {
+  min-width: 120px;
+}
+
 /* Switch */
 
 .switch {

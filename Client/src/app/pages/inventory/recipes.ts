@@ -121,11 +121,11 @@ interface RecipeDraftLine {
 
     @if (editing(); as row) {
       <div class="modal-backdrop" (click)="closeEditor()">
-        <div class="modal" style="max-width: 860px" role="dialog" aria-modal="true" aria-labelledby="recipe-title" (click)="$event.stopPropagation()">
+        <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="recipe-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
               <h3 id="recipe-title">{{ 'Recipe' | t }} · {{ row.menuItemName }}</h3>
-              <p>{{ 'Quantities are per one item, in each ingredient\'s base unit. Stock is taken from the kitchen.' | t }}</p>
+              <p>{{ "Quantities are per one item, in each ingredient's base unit. Stock is taken from the kitchen." | t }}</p>
             </div>
             <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeEditor()">
               <app-icon name="x" />

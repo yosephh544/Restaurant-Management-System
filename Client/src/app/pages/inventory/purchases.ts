@@ -185,11 +185,11 @@ interface PurchaseDraft {
 
     @if (draftOpen()) {
       <div class="modal-backdrop" (click)="closeDraft()">
-        <div class="modal" style="max-width: 860px" role="dialog" aria-modal="true" aria-labelledby="purchase-title" (click)="$event.stopPropagation()">
+        <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="purchase-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
               <h3 id="purchase-title">{{ 'Record a purchase' | t }}</h3>
-              <p>{{ 'Quantities are converted to each item\'s base unit and averaged into its cost.' | t }}</p>
+              <p>{{ "Quantities are converted to each item's base unit and averaged into its cost." | t }}</p>
             </div>
             <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeDraft()">
               <app-icon name="x" />

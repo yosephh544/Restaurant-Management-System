@@ -49,11 +49,16 @@ public static class DatabaseSeeder
 
         var roles = await db.Roles.ToDictionaryAsync(r => r.Name, r => r, ct);
 
-        // SuperAdmin and Owner are always kept in sync with every permission. Other
-        // roles get any baseline grants they are missing (so existing databases pick
-        // up new capabilities); extra grants made through the roles API are preserved.
+        // SuperAdmin is kept in sync with every permission. Owner receives everything
+        // except permissions reserved for the SuperAdmin. Other roles get any baseline
+        // grants they are missing (so existing databases pick up new capabilities);
+        // extra grants made through the roles API are preserved.
         AssignRolePermissions(roles[Roles.SuperAdmin], permissionNames, permissions, db);
-        AssignRolePermissions(roles["Owner"], permissionNames, permissions, db);
+        AssignRolePermissions(
+            roles[Roles.Owner],
+            permissionNames.Where(name => !Permissions.SuperAdminOnly.Contains(name)),
+            permissions,
+            db);
 
         await EnsureRolePermissionsAsync(roles[Roles.Manager], new[]
         {
@@ -138,73 +143,60 @@ public static class DatabaseSeeder
 
         var superAdminRole = roles[Roles.SuperAdmin];
 
-        // Guarantee one administrator. Existing installations only have an Owner,
-        // so that account is promoted in place and its password keeps working.
+        // Guarantee one administrator. Owners are deliberately never promoted: the
+        // SuperAdmin is a separate bootstrap account so restaurant Owners cannot see
+        // or change SuperAdmin-only settings.
         var superAdminExists = await db.Users.AnyAsync(
             u => u.RoleId == superAdminRole.Id || u.Role == UserRole.SuperAdmin, ct);
 
         if (!superAdminExists)
         {
             var configuredPassword = configuration["SuperAdmin:BootstrapPassword"]?.Trim();
-            var legacyOwner = await db.Users.FirstOrDefaultAsync(
-                u => u.RoleId == roles[Roles.Owner].Id || u.Role == UserRole.Owner, ct);
+            var username = (configuration["SuperAdmin:Username"] ?? "superadmin").Trim().ToLowerInvariant();
+            var account = await db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);
+            var generatedPassword = string.IsNullOrWhiteSpace(configuredPassword)
+                ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))
+                : null;
 
-            if (legacyOwner is not null && string.IsNullOrWhiteSpace(configuredPassword))
+            if (account is null)
             {
-                legacyOwner.Role = UserRole.SuperAdmin;
-                legacyOwner.RoleId = superAdminRole.Id;
-                legacyOwner.UpdatedAt = DateTime.UtcNow;
-                await db.SaveChangesAsync(ct);
-                logger.LogInformation("Promoted legacy owner {Username} to SuperAdmin.", legacyOwner.Username);
+                // Keep the historical deterministic id on fresh databases, but
+                // never insert over an orphaned row that already occupies it.
+                var adminId = await db.Users.AnyAsync(u => u.Id == BootstrapAdminId, ct)
+                    ? Guid.NewGuid()
+                    : BootstrapAdminId;
+
+                account = new User
+                {
+                    Id = adminId,
+                    FullName = "Super Admin",
+                    Username = username,
+                    Role = UserRole.SuperAdmin,
+                    RoleId = superAdminRole.Id,
+                    RoleEntity = superAdminRole,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+                db.Users.Add(account);
             }
             else
             {
-                var username = (configuration["SuperAdmin:Username"] ?? "superadmin").Trim().ToLowerInvariant();
-                var account = await db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);
-                var generatedPassword = string.IsNullOrWhiteSpace(configuredPassword)
-                    ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))
-                    : null;
-
-                if (account is null)
-                {
-                    // Keep the historical deterministic id on fresh databases, but
-                    // never insert over an orphaned row that already occupies it.
-                    var adminId = await db.Users.AnyAsync(u => u.Id == BootstrapAdminId, ct)
-                        ? Guid.NewGuid()
-                        : BootstrapAdminId;
-
-                    account = new User
-                    {
-                        Id = adminId,
-                        FullName = "Super Admin",
-                        Username = username,
-                        Role = UserRole.SuperAdmin,
-                        RoleId = superAdminRole.Id,
-                        RoleEntity = superAdminRole,
-                        IsActive = true,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    db.Users.Add(account);
-                }
-                else
-                {
-                    account.Role = UserRole.SuperAdmin;
-                    account.RoleId = superAdminRole.Id;
-                    account.RoleEntity = superAdminRole;
-                    account.IsActive = true;
-                    account.UpdatedAt = DateTime.UtcNow;
-                }
-
-                account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(configuredPassword ?? generatedPassword!);
-                await db.SaveChangesAsync(ct);
-
-                if (generatedPassword is not null)
-                    logger.LogWarning(
-                        "Created bootstrap SuperAdmin {Username} with temporary password {Password}. Sign in and change it immediately.",
-                        username, generatedPassword);
-                else
-                    logger.LogInformation("Bootstrapped SuperAdmin {Username} from configuration.", username);
+                account.Role = UserRole.SuperAdmin;
+                account.RoleId = superAdminRole.Id;
+                account.RoleEntity = superAdminRole;
+                account.IsActive = true;
+                account.UpdatedAt = DateTime.UtcNow;
             }
+
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(configuredPassword ?? generatedPassword!);
+            await db.SaveChangesAsync(ct);
+
+            if (generatedPassword is not null)
+                logger.LogWarning(
+                    "Created bootstrap SuperAdmin {Username} with temporary password {Password}. Sign in and change it immediately.",
+                    username, generatedPassword);
+            else
+                logger.LogInformation("Bootstrapped SuperAdmin {Username} from configuration.", username);
         }
 
         // Existing floor staff predate shift gating. Give them the Morning shift
