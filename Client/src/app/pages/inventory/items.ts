@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, translate } from '../../core/i18n';
 import { DEFAULT_BASE_UNIT_CODE, InventoryPermissions } from '../../core/inventory';
 import {
-  INVENTORY_UNIT_KIND_LABEL,
   InventoryCategory,
   InventoryItem,
   InventoryItemInput,
@@ -12,6 +11,11 @@ import {
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
+
+interface PackDraft {
+  unitId: string;
+  quantity: number | null;
+}
 
 interface ItemDraft {
   id?: string;
@@ -23,7 +27,8 @@ interface ItemDraft {
   baseUnitId: string;
   minQuantity: number | null;
   isActive: boolean;
-  units: Record<string, { factor: number | null; isDefault: boolean }>;
+  packs: PackDraft[];
+  defaultUnitId: string;
 }
 
 interface CategoryDraft {
@@ -119,7 +124,6 @@ interface CategoryDraft {
               <tr>
                 <th>{{ 'Item' | t }}</th>
                 <th>{{ 'Category' | t }}</th>
-                <th>{{ 'SKU' | t }}</th>
                 <th>{{ 'Base unit' | t }}</th>
                 <th>{{ 'Purchase units' | t }}</th>
                 <th class="t-right">{{ 'Min level' | t }}</th>
@@ -137,7 +141,6 @@ interface CategoryDraft {
                     }
                   </td>
                   <td>{{ item.categoryName }}</td>
-                  <td class="mono tiny">{{ item.sku || '—' }}</td>
                   <td>{{ item.baseUnitName }} ({{ item.baseUnitCode }})</td>
                   <td class="tiny">
                     {{ purchaseUnits(item) }}
@@ -158,7 +161,7 @@ interface CategoryDraft {
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8">
+                  <td colspan="7">
                     <div class="empty">
                       @if (query().trim() || categoryFilter() !== 'all') {
                         <strong>{{ 'No items match these filters' | t }}</strong>
@@ -206,23 +209,13 @@ interface CategoryDraft {
                 <input id="cat-name-am" class="input" lang="am" [(ngModel)]="categoryDraft.nameAm" />
               </div>
               <div class="field">
-                <label class="label" for="cat-description">{{ 'Description (optional)' | t }}</label>
-                <input id="cat-description" class="input" [(ngModel)]="categoryDraft.description" />
-              </div>
-              <div class="grid grid-2" style="gap: 12px">
-                <div class="field">
-                  <label class="label" for="cat-order">{{ 'Display order' | t }}</label>
-                  <input id="cat-order" class="input" type="number" [(ngModel)]="categoryDraft.sortOrder" />
-                </div>
-                <div class="field">
-                  <label class="label">{{ 'Active' | t }}</label>
-                  <button
-                    class="switch"
-                    type="button"
-                    [class.on]="categoryDraft.isActive"
-                    (click)="categoryDraft.isActive = !categoryDraft.isActive"
-                  ><span></span></button>
-                </div>
+                <label class="label">{{ 'Active' | t }}</label>
+                <button
+                  class="switch"
+                  type="button"
+                  [class.on]="categoryDraft.isActive"
+                  (click)="categoryDraft.isActive = !categoryDraft.isActive"
+                ><span></span></button>
               </div>
             </div>
           </div>
@@ -242,7 +235,7 @@ interface CategoryDraft {
           <div class="modal-head">
             <div>
               <h3 id="item-title">{{ itemDraft.id ? ('Edit item' | t) : ('New inventory item' | t) }}</h3>
-              <p>{{ 'Stock is kept in the base unit; larger packages convert with a factor.' | t }}</p>
+              <p>{{ 'Count stock in its smallest unit, then add any bigger packs you buy it in.' | t }}</p>
             </div>
             <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeItem()">
               <app-icon name="x" />
@@ -270,24 +263,17 @@ interface CategoryDraft {
                 </select>
               </div>
               <div class="field">
-                <label class="label" for="inv-sku">{{ 'SKU (optional)' | t }}</label>
-                <input id="inv-sku" class="input" [(ngModel)]="itemDraft.sku" />
-              </div>
-              <div class="field">
                 <label class="label" for="inv-base-unit">{{ 'Base unit' | t }}</label>
                 <select id="inv-base-unit" class="select" [(ngModel)]="itemDraft.baseUnitId" (ngModelChange)="onBaseUnitChange()">
                   @for (unit of store.inventoryUnits(); track unit.id) {
                     <option [ngValue]="unit.id">{{ unit.name }} ({{ unit.code }})</option>
                   }
                 </select>
+                <span class="hint">{{ 'The smallest unit you count this item in.' | t }}</span>
               </div>
               <div class="field">
                 <label class="label" for="inv-min">{{ 'Minimum level' | t }}</label>
                 <input id="inv-min" class="input" type="number" min="0" step="0.001" [(ngModel)]="itemDraft.minQuantity" />
-              </div>
-              <div class="field">
-                <label class="label" for="inv-notes">{{ 'Notes (optional)' | t }}</label>
-                <input id="inv-notes" class="input" [(ngModel)]="itemDraft.notes" />
               </div>
               <div class="field">
                 <label class="label">{{ 'Active' | t }}</label>
@@ -301,63 +287,58 @@ interface CategoryDraft {
             </div>
 
             <div class="field" style="margin-top: 14px">
-              <label class="label">{{ 'Units and conversions' | t }}</label>
-              <div class="table-wrap">
-                <table class="table compact">
-                  <thead>
-                    <tr>
-                      <th>{{ 'Use' | t }}</th>
-                      <th>{{ 'Unit' | t }}</th>
-                      <th class="t-right">{{ 'Factor to base' | t }}</th>
-                      <th>{{ 'Default purchase' | t }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (unit of sameKindUnits(); track unit.id) {
-                      <tr>
-                        <td>
-                          <input
-                            type="checkbox"
-                            [checked]="unit.id === itemDraft.baseUnitId || !!itemDraft.units[unit.id]"
-                            [disabled]="unit.id === itemDraft.baseUnitId"
-                            (change)="toggleUnit(unit.id, $any($event.target).checked)"
-                          />
-                        </td>
-                        <td>{{ unit.name }} ({{ unit.code }})</td>
-                        <td class="t-right">
-                          @if (unit.id === itemDraft.baseUnitId) {
-                            <span class="mono">1</span>
-                          } @else {
-                            <input
-                              class="input"
-                              style="max-width: 110px; margin-left: auto"
-                              type="number"
-                              min="0"
-                              step="0.0001"
-                              [disabled]="!itemDraft.units[unit.id]"
-                              [ngModel]="itemDraft.units[unit.id]?.factor"
-                              (ngModelChange)="setUnitFactor(unit.id, $event)"
-                            />
-                          }
-                        </td>
-                        <td>
-                          <input
-                            type="radio"
-                            name="defaultPurchase"
-                            [checked]="!!itemDraft.units[unit.id]?.isDefault"
-                            [disabled]="unit.id !== itemDraft.baseUnitId && !itemDraft.units[unit.id]"
-                            (change)="setDefaultUnit(unit.id)"
-                          />
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
+              <label class="label">{{ 'Larger packs (optional)' | t }}</label>
+              @if (itemDraft.packs.length) {
+                <div class="stack" style="gap: 8px">
+                  @for (pack of itemDraft.packs; track pack) {
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+                      <span>1</span>
+                      <select class="select" style="max-width: 180px" [ngModel]="pack.unitId" (ngModelChange)="setPackUnit(pack, $event)">
+                        @for (unit of packUnitOptions(pack); track unit.id) {
+                          <option [ngValue]="unit.id">{{ unit.name }} ({{ unit.code }})</option>
+                        }
+                      </select>
+                      <span>=</span>
+                      <input
+                        class="input"
+                        style="max-width: 110px"
+                        type="number"
+                        min="0"
+                        step="0.001"
+                        [ngModel]="pack.quantity"
+                        (ngModelChange)="setPackQuantity(pack, $event)"
+                      />
+                      <span>{{ baseUnitCode() }}</span>
+                      <button class="btn btn-ghost btn-sm" type="button" (click)="removePack(pack)">
+                        <app-icon name="x" /> {{ 'Remove' | t }}
+                      </button>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="hint" style="margin: 0">{{ 'No packs. This item is bought in its base unit.' | t }}</p>
+              }
+              <div style="margin-top: 8px">
+                <button class="btn btn-secondary btn-sm" type="button" [disabled]="!packUnitOptions().length" (click)="addPack()">
+                  <app-icon name="plus" /> {{ 'Add pack' | t }}
+                </button>
               </div>
               <span class="hint">
-                {{ 'Example: a 5 kg sack of rice uses KG as base and a PACKET unit with factor 5.' | t }}
+                {{ 'Example: counting in ML, one L pack = 1000 ML.' | t }}
               </span>
             </div>
+
+            @if (itemDraft.packs.length) {
+              <div class="field" style="margin-top: 14px">
+                <label class="label" for="inv-default-unit">{{ 'Usually bought as' | t }}</label>
+                <select id="inv-default-unit" class="select" [(ngModel)]="itemDraft.defaultUnitId">
+                  <option [ngValue]="itemDraft.baseUnitId">{{ unitLabel(itemDraft.baseUnitId) }}</option>
+                  @for (pack of itemDraft.packs; track pack) {
+                    <option [ngValue]="pack.unitId">{{ unitLabel(pack.unitId) }}</option>
+                  }
+                </select>
+              </div>
+            }
           </div>
           <div class="modal-foot">
             <button class="btn btn-ghost" type="button" (click)="closeItem()">{{ 'Cancel' | t }}</button>
@@ -410,10 +391,44 @@ export class InventoryItemsPage implements OnInit {
     this.itemError.set('');
   }
 
-  protected sameKindUnits(): InventoryUnit[] {
+  protected baseUnitCode(): string {
+    return this.store.inventoryUnits().find((u) => u.id === this.itemDraft.baseUnitId)?.code ?? '';
+  }
+
+  protected unitLabel(unitId: string): string {
+    const unit = this.store.inventoryUnits().find((u) => u.id === unitId);
+    return unit ? `${unit.name} (${unit.code})` : '';
+  }
+
+  protected packUnitOptions(current?: PackDraft): InventoryUnit[] {
     const base = this.store.inventoryUnits().find((u) => u.id === this.itemDraft.baseUnitId);
-    const units = this.store.inventoryUnits();
-    return base ? units.filter((u) => u.kind === base.kind) : units;
+    if (!base) return [];
+    const used = new Set(this.itemDraft.packs.filter((p) => p !== current).map((p) => p.unitId));
+    return this.store.inventoryUnits().filter(
+      (u) => u.kind === base.kind && u.id !== base.id && !used.has(u.id),
+    );
+  }
+
+  protected addPack(): void {
+    const next = this.packUnitOptions()[0];
+    if (!next) return;
+    const first = this.itemDraft.packs.length === 0;
+    this.itemDraft.packs = [...this.itemDraft.packs, { unitId: next.id, quantity: null }];
+    if (first) this.itemDraft.defaultUnitId = next.id;
+  }
+
+  protected removePack(pack: PackDraft): void {
+    this.itemDraft.packs = this.itemDraft.packs.filter((p) => p !== pack);
+    if (this.itemDraft.defaultUnitId === pack.unitId) this.itemDraft.defaultUnitId = this.itemDraft.baseUnitId;
+  }
+
+  protected setPackUnit(pack: PackDraft, unitId: string): void {
+    if (this.itemDraft.defaultUnitId === pack.unitId) this.itemDraft.defaultUnitId = unitId;
+    pack.unitId = unitId;
+  }
+
+  protected setPackQuantity(pack: PackDraft, value: number | null): void {
+    pack.quantity = value;
   }
 
   protected readonly filtered = computed(() => {
@@ -422,7 +437,7 @@ export class InventoryItemsPage implements OnInit {
     return this.store.inventoryItems().filter((item) => {
       if (category !== 'all' && item.categoryId !== category) return false;
       if (!search) return true;
-      return `${item.name} ${item.nameAm ?? ''} ${item.sku ?? ''}`.toLowerCase().includes(search);
+      return `${item.name} ${item.nameAm ?? ''}`.toLowerCase().includes(search);
     });
   });
 
@@ -433,8 +448,8 @@ export class InventoryItemsPage implements OnInit {
   protected purchaseUnits(item: InventoryItem): string {
     return item.units
       .filter((u) => u.unitId !== item.baseUnitId)
-      .map((u) => `${u.code} x${u.factorToBase}`)
-      .join(', ') || '—';
+      .map((u) => `1 ${u.code} = ${u.factorToBase} ${item.baseUnitCode}`)
+      .join(' · ') || '—';
   }
 
   protected openCategory(category?: InventoryCategory): void {
@@ -454,6 +469,7 @@ export class InventoryItemsPage implements OnInit {
   }
 
   protected async saveCategory(): Promise<void> {
+    if (this.categoryBusy()) return;
     if (!this.categoryDraft.name.trim()) {
       this.categoryError.set(translate('Give the category a name.'));
       return;
@@ -482,10 +498,6 @@ export class InventoryItemsPage implements OnInit {
   protected openItem(item?: InventoryItem): void {
     if (!this.canManage()) return;
     if (item) {
-      const units: ItemDraft['units'] = {};
-      for (const unit of item.units) {
-        units[unit.unitId] = { factor: unit.factorToBase, isDefault: unit.isDefaultPurchase };
-      }
       this.itemDraft = {
         id: item.id,
         name: item.name,
@@ -496,11 +508,13 @@ export class InventoryItemsPage implements OnInit {
         baseUnitId: item.baseUnitId,
         minQuantity: item.minQuantity,
         isActive: item.isActive,
-        units,
+        packs: item.units
+          .filter((u) => u.unitId !== item.baseUnitId)
+          .map((u) => ({ unitId: u.unitId, quantity: u.factorToBase })),
+        defaultUnitId: item.units.find((u) => u.isDefaultPurchase)?.unitId ?? item.baseUnitId,
       };
     } else {
       this.itemDraft = this.blankItem();
-      this.onBaseUnitChange();
     }
     this.itemError.set('');
     this.itemOpen.set(true);
@@ -510,36 +524,22 @@ export class InventoryItemsPage implements OnInit {
     const base = this.store.inventoryUnits().find((u) => u.id === this.itemDraft.baseUnitId);
     if (!base) return;
 
-    const kept: ItemDraft['units'] = {};
-    for (const [unitId, entry] of Object.entries(this.itemDraft.units)) {
-      const unit = this.store.inventoryUnits().find((u) => u.id === unitId);
-      if (unit && unit.kind === base.kind) kept[unitId] = entry;
-    }
-    kept[base.id] = { factor: 1, isDefault: kept[base.id]?.isDefault ?? false };
-    if (!Object.values(kept).some((entry) => entry.isDefault)) kept[base.id].isDefault = true;
-    this.itemDraft.units = kept;
-  }
-
-  protected setUnitFactor(unitId: string, value: number | null): void {
-    if (this.itemDraft.units[unitId]) this.itemDraft.units[unitId].factor = value;
-  }
-
-  protected toggleUnit(unitId: string, checked: boolean): void {
-    if (unitId === this.itemDraft.baseUnitId) return;
-    if (checked) {
-      this.itemDraft.units[unitId] = { factor: null, isDefault: false };
-    } else {
-      delete this.itemDraft.units[unitId];
-    }
-  }
-
-  protected setDefaultUnit(unitId: string): void {
-    for (const key of Object.keys(this.itemDraft.units)) {
-      this.itemDraft.units[key].isDefault = key === unitId;
+    const valid = new Set(
+      this.store.inventoryUnits()
+        .filter((u) => u.kind === base.kind && u.id !== base.id)
+        .map((u) => u.id),
+    );
+    this.itemDraft.packs = this.itemDraft.packs.filter((p) => valid.has(p.unitId));
+    if (
+      this.itemDraft.defaultUnitId !== base.id &&
+      !this.itemDraft.packs.some((p) => p.unitId === this.itemDraft.defaultUnitId)
+    ) {
+      this.itemDraft.defaultUnitId = base.id;
     }
   }
 
   protected async saveItem(): Promise<void> {
+    if (this.itemBusy()) return;
     const draft = this.itemDraft;
     if (!draft.name.trim()) {
       this.itemError.set(translate('Give the item a name.'));
@@ -552,12 +552,23 @@ export class InventoryItemsPage implements OnInit {
 
     let input: InventoryItemInput;
     try {
-      const baseUnit = this.store.inventoryUnits().find((u) => u.id === draft.baseUnitId);
-      const units = Object.entries(draft.units).map(([unitId, entry]) => {
-        const factor = unitId === draft.baseUnitId ? 1 : Number(entry.factor);
-        if (!baseUnit || !(factor > 0)) throw new Error(translate('Every selected unit needs a conversion factor above zero.'));
-        return { unitId, factorToBase: factor, isDefaultPurchase: entry.isDefault };
-      });
+      const defaultUnitId =
+        draft.defaultUnitId === draft.baseUnitId || draft.packs.some((p) => p.unitId === draft.defaultUnitId)
+          ? draft.defaultUnitId
+          : draft.baseUnitId;
+
+      const units = [
+        { unitId: draft.baseUnitId, factorToBase: 1, isDefaultPurchase: defaultUnitId === draft.baseUnitId },
+        ...draft.packs.map((pack) => {
+          const quantity = Number(pack.quantity);
+          if (!(quantity > 0)) throw new Error(translate('Each pack must hold more than zero.'));
+          return {
+            unitId: pack.unitId,
+            factorToBase: quantity,
+            isDefaultPurchase: defaultUnitId === pack.unitId,
+          };
+        }),
+      ];
 
       input = {
         name: draft.name.trim(),
@@ -605,7 +616,8 @@ export class InventoryItemsPage implements OnInit {
       baseUnitId: unit?.id ?? '',
       minQuantity: 0,
       isActive: true,
-      units: unit ? { [unit.id]: { factor: 1, isDefault: true } } : {},
+      packs: [],
+      defaultUnitId: unit?.id ?? '',
     };
   }
 }

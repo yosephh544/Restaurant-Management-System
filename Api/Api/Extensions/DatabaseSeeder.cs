@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
+using RestaurantManagement.Infrustructure.Enums;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Enums.Inventory;
 using RestaurantManagement.Infrustructure.Models.Configuration;
@@ -192,6 +193,7 @@ public static class DatabaseSeeder
         }
 
         await EnsureInventoryCatalogueAsync(db, ct);
+        await EnsurePaymentProvidersAsync(db, ct);
 
         var superAdminRole = roles[Roles.SuperAdmin];
 
@@ -305,8 +307,7 @@ public static class DatabaseSeeder
         await db.SaveChangesAsync(ct);
     }
 
-    private static async Task EnsureInventoryCatalogueAsync(RestaurantDbContext db, CancellationToken ct)
-    {
+    private static async Task EnsureInventoryCatalogueAsync(RestaurantDbContext db, CancellationToken ct)    {
         if (!await db.UnitsOfMeasure.AnyAsync(ct))
         {
             db.UnitsOfMeasure.AddRange(
@@ -334,6 +335,52 @@ public static class DatabaseSeeder
                 new InventoryCategory { Id = Guid.NewGuid(), Name = "Meat & Poultry", NameAm = "ስጋና ዶሮ", SortOrder = 30, IsActive = true, CreatedAt = DateTime.UtcNow },
                 new InventoryCategory { Id = Guid.NewGuid(), Name = "Beverages", NameAm = "መጠጦች", SortOrder = 40, IsActive = true, CreatedAt = DateTime.UtcNow },
                 new InventoryCategory { Id = Guid.NewGuid(), Name = "Cleaning & Supplies", NameAm = "የጽዳት ቁሳቁሶች", SortOrder = 50, IsActive = true, CreatedAt = DateTime.UtcNow });
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task EnsurePaymentProvidersAsync(RestaurantDbContext db, CancellationToken ct)
+    {
+        var providers = new[]
+        {
+            new PaymentProviderSetting
+            {
+                Code = WireFormat.BankTelebirr,
+                Name = "Telebirr",
+                Kind = PaymentProviderKind.Wallet,
+                ProbeUrl = "https://transactioninfo.ethiotelecom.et/receipt/{reference}",
+                SortOrder = 10
+            },
+            new PaymentProviderSetting
+            {
+                Code = WireFormat.BankCbe,
+                Name = "Commercial Bank of Ethiopia",
+                Kind = PaymentProviderKind.Bank,
+                ProbeUrl = "https://mbreciept.cbe.com.et/{reference}",
+                SortOrder = 20
+            },
+            new PaymentProviderSetting
+            {
+                Code = WireFormat.BankArifPay,
+                Name = "Arif Pay",
+                Kind = PaymentProviderKind.Gateway,
+                ProbeUrl = "https://arifpay.net/",
+                SortOrder = 30
+            }
+        };
+
+        var existing = await db.PaymentProviderSettings.ToDictionaryAsync(p => p.Code, ct);
+
+        foreach (var provider in providers)
+        {
+            if (existing.ContainsKey(provider.Code))
+                continue;
+
+            provider.Id = Guid.NewGuid();
+            provider.IsAvailable = true;
+            provider.UpdatedAt = DateTime.UtcNow;
+            db.PaymentProviderSettings.Add(provider);
         }
 
         await db.SaveChangesAsync(ct);

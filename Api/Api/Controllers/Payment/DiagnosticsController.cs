@@ -23,9 +23,9 @@ public class DiagnosticsController : ApiControllerBase
     public DiagnosticsController(IBankReachabilityService bankReachability) => _bankReachability = bankReachability;
 
     /// <summary>
-    /// Probes the Telebirr and CBE receipt hosts from this server: DNS, TLS version and
-    /// certificate, HTTP status, response size and throttling headers. Use it to check
-    /// whether a deployed server can reach the banks before blaming a customer's receipt.
+    /// Probes every registered payment integration from this server: DNS, TLS version
+    /// and certificate, HTTP status, response size and throttling headers. Use it to
+    /// check whether a deployed server can reach a provider before blaming a receipt.
     /// </summary>
     [HttpGet("banks")]
     [Authorize(Roles = Roles.SuperAdmin)]

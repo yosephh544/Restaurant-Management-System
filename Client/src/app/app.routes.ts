@@ -249,6 +249,11 @@ export const routes: Routes = [
             title: 'Platform · Majete Corner',
             loadComponent: () => import('./pages/platform/restaurants').then((m) => m.PlatformRestaurantsPage),
           },
+          {
+            path: 'payments',
+            title: 'Payments · Majete Corner',
+            loadComponent: () => import('./pages/platform/payments').then((m) => m.PlatformPaymentsPage),
+          },
           { path: '', pathMatch: 'full', redirectTo: 'restaurants' },
         ],
       },

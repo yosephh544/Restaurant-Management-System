@@ -128,6 +128,7 @@ public class PaymentService : IPaymentService
             throw new ForbiddenException("You can only collect payment for your own orders or table sessions.");
 
         var method = ParseMethod(request.Method);
+        await EnsureProviderAvailableAsync(method, ct);
 
         if (method == PaymentMethod.PhonePush && string.IsNullOrWhiteSpace(request.CustomerPhone))
             throw new ValidationException("CustomerPhone", "Customer phone number is required for PHONE_PUSH / USSD payment.");
@@ -232,6 +233,23 @@ public class PaymentService : IPaymentService
     private static PaymentMethod ParseMethod(string method) => WireFormat.TryParsePaymentMethod(method, out var parsed)
         ? parsed
         : throw new ValidationException("Method", "Method must be CASH, QR_SCAN, PHONE_PUSH, or USSD.");
+
+    // QR and phone push settle through Arif Pay, so they follow that registry entry.
+    // Methods without a row (cash) keep working so a missing seed cannot break the till.
+    private async Task EnsureProviderAvailableAsync(PaymentMethod method, CancellationToken ct)
+    {
+        var code = method switch
+        {
+            PaymentMethod.QrScan or PaymentMethod.PhonePush => WireFormat.BankArifPay,
+            _ => method.ToWire()
+        };
+        var provider = await _dbContext.PaymentProviderSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Code == code, ct);
+
+        if (provider is { IsAvailable: false })
+            throw new ValidationException("Method", $"{provider.Name} payments are disabled by the platform administrator.");
+    }
 
     /// <summary>
     /// A table can be served by more than one waiter, so a waiter may settle it when they

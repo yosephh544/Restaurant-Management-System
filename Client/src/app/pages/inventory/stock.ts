@@ -103,7 +103,6 @@ interface OpeningDraft {
               <tr>
                 <th>{{ 'Item' | t }}</th>
                 <th>{{ 'Category' | t }}</th>
-                <th>{{ 'SKU' | t }}</th>
                 <th class="t-right">{{ 'On hand' | t }}</th>
                 <th class="t-right">{{ 'Avg cost' | t }}</th>
                 <th class="t-right">{{ 'Value' | t }}</th>
@@ -121,7 +120,6 @@ interface OpeningDraft {
                     }
                   </td>
                   <td>{{ row.categoryName }}</td>
-                  <td class="mono tiny">{{ row.sku || '—' }}</td>
                   <td class="t-right">
                     <strong>{{ row.quantity }} {{ row.baseUnitCode }}</strong>
                   </td>
@@ -140,7 +138,7 @@ interface OpeningDraft {
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8">
+                  <td colspan="7">
                     <div class="empty">
                       @if (hasFilters()) {
                         <strong>{{ 'No stock matches these filters' | t }}</strong>
@@ -323,6 +321,8 @@ export class InventoryStockPage implements OnInit {
   }
 
   protected async saveOpening(): Promise<void> {
+    if (this.openingBusy()) return;
+
     const draft = this.openingDraft;
     const location = this.store.inventoryLocations().find((l) => l.code === this.locationCode());
     const quantity = Number(draft.quantity);

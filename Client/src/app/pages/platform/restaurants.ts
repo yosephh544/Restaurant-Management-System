@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { assetUrl } from '../../core/api.config';
 import { Role, ROLE_LABEL, roleFrom } from '../../core/models';
-import type { BankReachabilityResponse } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
@@ -109,7 +108,6 @@ interface PlatformSettings {
   accountName?: string | null;
   paymentQr?: string | null;
   inventoryAllowed: boolean;
-  inventoryEnabled: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
 }
@@ -431,7 +429,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <div class="card-head">
               <div>
                 <div class="card-title">Platform modules</div>
-                <div class="card-sub">Restaurant-wide capabilities. Branch switches only work while a module is available here.</div>
+                <div class="card-sub">Restaurant-wide capabilities. Enabling the inventory module also turns it on for every branch.</div>
               </div>
               <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="saveModules()">
                 <app-icon name="check" /> Save modules
@@ -587,25 +585,20 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
 
                 <div class="between">
                   <span>
-                    <strong class="small">Inventory module</strong>
+                    <strong class="small">Inventory policy</strong>
                     <span class="hint" style="display: block">
                       @if (moduleInventoryAllowed()) {
-                        Stock, purchasing, transfers and recipes for this branch.
+                        Applies to this branch while the inventory module is available.
                       } @else {
-                        Disabled by the platform administrator for this restaurant.
+                        Inventory is withdrawn for this restaurant by the platform administrator.
                       }
                     </span>
                   </span>
-                  <button
-                    class="switch"
-                    type="button"
-                    [class.on]="form.inventoryEnabled && moduleInventoryAllowed()"
-                    [disabled]="!moduleInventoryAllowed()"
-                    [style.opacity]="moduleInventoryAllowed() ? 1 : 0.45"
-                    (click)="toggleBranchInventory(form)"
-                  ><span></span></button>
+                  <span [class]="'pill no-dot ' + (moduleInventoryAllowed() ? 'pill-green' : 'pill-grey')">
+                    {{ moduleInventoryAllowed() ? 'Module active' : 'Module off' }}
+                  </span>
                 </div>
-                @if (form.inventoryEnabled && moduleInventoryAllowed()) {
+                @if (moduleInventoryAllowed()) {
                   <div class="grid grid-2" style="gap: 12px; margin-top: 12px">
                     <div class="between">
                       <span class="small">Block negative stock</span>
@@ -687,30 +680,6 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <button type="button" [class.active]="statusFilter() === 'suspended'" (click)="statusFilter.set('suspended')">
               Suspended
             </button>
-          </div>
-        </div>
-
-        <div class="card" style="margin-bottom: 16px">
-          <div class="card-head">
-            <div>
-              <div class="card-title">Payment gateway health</div>
-              <div class="card-sub">Live reachability of Telebirr and CBE endpoints from the API host.</div>
-            </div>
-            <button class="btn btn-secondary" type="button" [disabled]="bankBusy()" (click)="checkBanks()">
-              <app-icon name="card" /> {{ bankBusy() ? 'Checking…' : 'Check now' }}
-            </button>
-          </div>
-          <div class="card-pad bank-row">
-            @if (bankCheck(); as result) {
-              @for (bank of result.banks; track bank.bank) {
-                <span [class]="'pill no-dot ' + (bank.reachable ? 'pill-green' : 'pill-red')">
-                  {{ bank.bank }} · {{ bank.reachable ? 'up' : 'down' }} · {{ bank.elapsedMs }} ms
-                </span>
-              }
-              <span class="hint">Checked {{ checkedLabel() }}</span>
-            } @else {
-              <span class="hint">Not checked in this session. Run a check before troubleshooting a restaurant payment failure.</span>
-            }
           </div>
         </div>
 
@@ -1223,12 +1192,6 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
       .switch[disabled] {
         cursor: not-allowed;
       }
-      .bank-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
       @media (max-width: 720px) {
         .settings-split {
           grid-template-columns: 1fr;
@@ -1273,14 +1236,6 @@ export class PlatformRestaurantsPage implements OnInit {
       ownersMissing: list.filter((restaurant) => !restaurant.hasOwner).length,
       setupPending: list.filter((restaurant) => restaurant.onboardingCompleted < restaurant.onboardingTotal).length,
     };
-  });
-  protected readonly bankCheck = signal<BankReachabilityResponse | null>(null);
-  protected readonly bankBusy = signal(false);
-  protected readonly checkedLabel = computed(() => {
-    const result = this.bankCheck();
-    if (!result) return '';
-    const checked = new Date(result.checkedAt);
-    return Number.isNaN(checked.getTime()) ? result.checkedAt : checked.toLocaleTimeString();
   });
   protected readonly tab = signal<PlatformTab>('profile');
   protected readonly team = signal<PlatformUser[]>([]);
@@ -1526,17 +1481,6 @@ export class PlatformRestaurantsPage implements OnInit {
   protected setupPercent(restaurant: RestaurantSummary): number {
     const total = restaurant.onboardingTotal || 1;
     return Math.round((restaurant.onboardingCompleted / total) * 100);
-  }
-
-  protected async checkBanks(): Promise<void> {
-    this.bankBusy.set(true);
-    try {
-      this.bankCheck.set(await this.api.get<BankReachabilityResponse>('/diagnostics/banks'));
-    } catch (error) {
-      this.toast.notify({ message: this.api.message(error), tone: 'error' });
-    } finally {
-      this.bankBusy.set(false);
-    }
   }
 
   protected async saveModules(): Promise<void> {
@@ -1899,11 +1843,6 @@ export class PlatformRestaurantsPage implements OnInit {
     }
   }
 
-  protected toggleBranchInventory(form: PlatformSettings): void {
-    if (!this.moduleInventoryAllowed()) return;
-    form.inventoryEnabled = !form.inventoryEnabled;
-  }
-
   protected async applyToAllBranches(): Promise<void> {
     const restaurant = this.selected();
     if (!restaurant || !this.settingsBranchId) return;
@@ -1960,7 +1899,7 @@ export class PlatformRestaurantsPage implements OnInit {
         await this.api.patch(
           `/platform/restaurants/${restaurant.id}/branches/${this.settingsBranchId}/settings/inventory`,
           {
-            enabled: form.inventoryEnabled,
+            enabled: true,
             blockNegativeStock: form.inventoryBlockNegativeStock,
             approvalThreshold: Number(form.inventoryAdjustmentApprovalThreshold) || 0,
           },

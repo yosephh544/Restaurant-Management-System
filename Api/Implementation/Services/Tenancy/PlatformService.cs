@@ -203,6 +203,7 @@ public class PlatformService : IPlatformService
         var restaurant = await LoadRestaurantAsync(restaurantId, ct);
         restaurant.InventoryAllowed = request.InventoryAllowed;
         restaurant.UpdatedAt = DateTime.UtcNow;
+
         await _dbContext.SaveChangesAsync(ct);
         return await GetRestaurantAsync(restaurantId, ct);
     }
@@ -308,11 +309,11 @@ public class PlatformService : IPlatformService
         CreateBranchRequest request,
         CancellationToken ct = default)
     {
-        var restaurantName = await _dbContext.Restaurants
+        var restaurant = await _dbContext.Restaurants
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => r.Id == restaurantId)
-            .Select(r => r.Name)
+            .Select(r => new { r.Name, r.InventoryAllowed })
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Restaurant", restaurantId);
 
@@ -340,7 +341,7 @@ public class PlatformService : IPlatformService
         {
             Id = Guid.NewGuid(),
             BranchId = branch.Id,
-            RestaurantName = restaurantName,
+            RestaurantName = restaurant.Name,
             BranchName = branch.Name,
             UpdatedAt = DateTime.UtcNow
         });
@@ -418,7 +419,6 @@ public class PlatformService : IPlatformService
             target.CbeAccountNumber = source.CbeAccountNumber;
             target.AccountHolderName = source.AccountHolderName;
             target.PaymentQrUrl = source.PaymentQrUrl;
-            target.InventoryEnabled = source.InventoryEnabled;
             target.InventoryBlockNegativeStock = source.InventoryBlockNegativeStock;
             target.InventoryAdjustmentApprovalThreshold = source.InventoryAdjustmentApprovalThreshold;
             target.UpdatedAt = now;

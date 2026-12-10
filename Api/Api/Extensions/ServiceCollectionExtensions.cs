@@ -175,6 +175,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IPlatformService, PlatformService>();
+        services.AddScoped<IPlatformPaymentService, PlatformPaymentService>();
 
         // Domain Services
         services.AddScoped<IAuthService, AuthService>();

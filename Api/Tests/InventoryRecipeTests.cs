@@ -69,21 +69,20 @@ public class InventoryRecipeTests
         public StationService Station { get; }
         public OrderService Orders { get; }
 
-        public Fixture(bool inventoryEnabled = true, bool blockNegative = false,
-            decimal riceBalance = 10m, decimal riceCost = 20m)
+        public Fixture(bool blockNegative = false,
+            decimal riceBalance = 10m, decimal riceCost = 20m, bool inventoryAllowed = true)
         {
             Settings = new RestaurantSettings
             {
                 Id = Guid.NewGuid(),
                 BranchId = BranchId,
-                InventoryEnabled = inventoryEnabled,
                 InventoryBlockNegativeStock = blockNegative
             };
 
             Db.Restaurants.Add(new Restaurant
             {
                 Id = RestaurantId, Name = "Test Restaurant", Slug = "test-restaurant",
-                IsActive = true, InventoryAllowed = true
+                IsActive = true, InventoryAllowed = inventoryAllowed
             });
             Db.Branches.Add(new Branch
             {
@@ -244,9 +243,9 @@ public class InventoryRecipeTests
     }
 
     [Fact]
-    public async Task DisabledInventory_LeavesStockUntouched()
+    public async Task RestaurantModuleWithdrawn_LeavesStockUntouched()
     {
-        await using var fixture = new Fixture(inventoryEnabled: false);
+        await using var fixture = new Fixture(inventoryAllowed: false);
         var order = await fixture.LoadOrderAsync();
 
         await fixture.Consumption.StageConsumptionAsync(order, order.OrderItems.ToList());
@@ -390,6 +389,32 @@ public class InventoryRecipeTests
         Assert.Empty(saved.Lines);
         Assert.Empty(await fixture.Db.MenuItemRecipeLines.AsNoTracking()
             .Where(l => l.MenuItemId == fixture.MenuItemId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task SaveRecipe_KeepsUntouchedLineRowsInsteadOfRecreatingThem()
+    {
+        await using var fixture = new Fixture();
+        var originalLineId = (await fixture.Db.MenuItemRecipeLines.AsNoTracking()
+            .SingleAsync(l => l.MenuItemId == fixture.MenuItemId && l.InventoryItemId == fixture.RiceId)).Id;
+
+        await fixture.Recipes.SaveRecipeAsync(fixture.MenuItemId, new SaveRecipeRequest
+        {
+            Lines = new List<RecipeLineInput>
+            {
+                new() { InventoryItemId = fixture.RiceId, QuantityInBase = 0.5m },
+                new() { InventoryItemId = fixture.SaltId, QuantityInBase = 0.02m }
+            }
+        });
+
+        fixture.Db.ChangeTracker.Clear();
+        var rows = await fixture.Db.MenuItemRecipeLines.AsNoTracking()
+            .Where(l => l.MenuItemId == fixture.MenuItemId).ToListAsync();
+
+        var rice = Assert.Single(rows, l => l.InventoryItemId == fixture.RiceId);
+        Assert.Equal(originalLineId, rice.Id);
+        Assert.Equal(0.5m, rice.QuantityInBase);
+        Assert.Contains(rows, l => l.InventoryItemId == fixture.SaltId);
     }
 
     [Fact]

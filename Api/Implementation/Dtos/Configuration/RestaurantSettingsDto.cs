@@ -30,9 +30,8 @@ public class RestaurantSettingsDto
     public string? Cbe { get; init; }
     public string? AccountName { get; init; }
     public string? PaymentQr { get; init; }
-    /// <summary>Platform kill switch set by the SuperAdmin for the whole restaurant.</summary>
+    /// <summary>Platform switch set by the SuperAdmin for the whole restaurant.</summary>
     public bool InventoryAllowed { get; init; }
-    public bool InventoryEnabled { get; init; }
     public bool InventoryBlockNegativeStock { get; init; }
     public decimal InventoryAdjustmentApprovalThreshold { get; init; }
 }
@@ -88,8 +87,6 @@ public class UpdateRestaurantSettingsRequest
 /// <summary>SuperAdmin-controlled inventory configuration. Changes are audited with old/new values.</summary>
 public class UpdateInventorySettingsRequest
 {
-    public bool Enabled { get; set; }
-
     public bool BlockNegativeStock { get; set; }
 
     /// <summary>Value (quantity x unit cost) above which adjustments require approval. Zero approves nothing automatically.</summary>

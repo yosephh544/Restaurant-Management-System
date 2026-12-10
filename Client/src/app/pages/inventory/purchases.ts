@@ -126,12 +126,7 @@ interface PurchaseDraft {
                         <tbody>
                           @for (line of row.lines; track $index) {
                             <tr>
-                              <td>
-                                {{ line.itemName }}
-                                @if (line.sku) {
-                                  <span class="mono tiny muted"> · {{ line.sku }}</span>
-                                }
-                              </td>
+                              <td>{{ line.itemName }}</td>
                               <td class="t-right">{{ line.quantity }} {{ line.unitCode }}</td>
                               <td class="t-right">{{ line.quantityInBase }} {{ line.baseUnitCode }}</td>
                               <td class="t-right">{{ money(line.unitCost) }}</td>
@@ -405,6 +400,8 @@ export class InventoryPurchasesPage implements OnInit {
   }
 
   protected async save(): Promise<void> {
+    if (this.saving()) return;
+
     if (!this.draft.locationId) {
       this.draftError.set(translate('This inventory location is unavailable.'));
       return;

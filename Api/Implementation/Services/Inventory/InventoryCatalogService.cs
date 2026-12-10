@@ -238,6 +238,29 @@ public class InventoryCatalogService : IInventoryCatalogService
 
     public async Task<InventoryItemDto> UpdateItemAsync(Guid id, SaveInventoryItemRequest request, CancellationToken ct = default)
     {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await UpdateItemOnceAsync(id, request, ct);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt == 0)
+            {
+                // A parallel save replaced this item's rows (for example a double
+                // submit). Start from a clean snapshot and apply the same edit once more.
+                _db.ChangeTracker.Clear();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new ConflictException(
+                    "This item was changed by another save. Reload the page and try again.");
+            }
+        }
+    }
+
+    private async Task<InventoryItemDto> UpdateItemOnceAsync(
+        Guid id, SaveInventoryItemRequest request, CancellationToken ct)
+    {
         var item = await LoadItemAsync(id, ct);
 
         var name = RequireName(request.Name, "Name");
@@ -277,19 +300,36 @@ public class InventoryCatalogService : IInventoryCatalogService
         item.IsActive = request.IsActive;
         item.UpdatedAt = DateTime.UtcNow;
 
-        _db.InventoryItemUnits.RemoveRange(item.Units);
-        item.Units.Clear();
+        // Diff the unit rows instead of deleting and recreating them, so an
+        // unchanged conversion keeps its identity and never races a parallel save.
+        var desired = itemUnits.ToDictionary(u => u.Unit.Id);
+
+        foreach (var stale in item.Units.Where(u => !desired.ContainsKey(u.UnitId)).ToList())
+        {
+            item.Units.Remove(stale);
+            _db.InventoryItemUnits.Remove(stale);
+        }
+
         foreach (var (unit, factor, isDefaultPurchase) in itemUnits)
         {
-            item.Units.Add(new InventoryItemUnit
+            var row = item.Units.FirstOrDefault(u => u.UnitId == unit.Id);
+            if (row is null)
             {
-                Id = Guid.NewGuid(),
-                ItemId = item.Id,
-                UnitId = unit.Id,
-                Unit = unit,
-                FactorToBase = factor,
-                IsDefaultPurchase = isDefaultPurchase
-            });
+                row = new InventoryItemUnit
+                {
+                    Id = Guid.NewGuid(),
+                    ItemId = item.Id,
+                    UnitId = unit.Id,
+                    Unit = unit
+                };
+                // Track through the DbSet so EF saves it as an INSERT. Adding it to the
+                // loaded collection alone makes EF treat the pre-set key as an existing
+                // row and issue a 0-row UPDATE, failing every save as a concurrency error.
+                _db.InventoryItemUnits.Add(row);
+            }
+
+            row.FactorToBase = factor;
+            row.IsDefaultPurchase = isDefaultPurchase;
         }
 
         await _db.SaveChangesAsync(ct);

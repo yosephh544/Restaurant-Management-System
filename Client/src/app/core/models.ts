@@ -486,7 +486,6 @@ export interface Settings {
   accountName: string;
   paymentQr: string;
   inventoryAllowed: boolean;
-  inventoryEnabled: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
 }
@@ -543,7 +542,6 @@ export const DEFAULT_SETTINGS: Settings = {
   accountName: '',
   paymentQr: '',
   inventoryAllowed: true,
-  inventoryEnabled: false,
   inventoryBlockNegativeStock: false,
   inventoryAdjustmentApprovalThreshold: 0,
 };

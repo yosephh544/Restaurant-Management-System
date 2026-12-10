@@ -314,10 +314,7 @@ export class Shell implements OnDestroy {
   );
   protected readonly canSwitchBranch = computed(() => this.user()?.role === Role.Owner);
   protected readonly isPlatform = computed(() => this.user()?.role === Role.SuperAdmin);
-  protected readonly inventoryActive = computed(() => {
-    const settings = this.settings();
-    return settings.inventoryEnabled && settings.inventoryAllowed;
-  });
+  protected readonly inventoryActive = computed(() => this.settings().inventoryAllowed);
 
   protected readonly today = computed(() =>
     new Date().toLocaleDateString(this.i18n.lang() === 'am' ? 'am-ET' : 'en-US', {
@@ -437,7 +434,10 @@ export class Shell implements OnDestroy {
       return [
         {
           label: t('Platform'),
-          items: [{ label: t('Restaurants'), path: '/platform/restaurants', icon: 'home' }],
+          items: [
+            { label: t('Restaurants'), path: '/platform/restaurants', icon: 'home' },
+            { label: t('Payments'), path: '/platform/payments', icon: 'card' },
+          ],
         },
       ];
     }

@@ -73,6 +73,7 @@ public class RestaurantDbContext : DbContext
     // ── Configuration ────────────────────────────────────────────────────────
     public DbSet<RestaurantSettings> RestaurantSettings { get; set; }
     public DbSet<DailyNumberSequence> DailyNumberSequences { get; set; }
+    public DbSet<PaymentProviderSetting> PaymentProviderSettings { get; set; }
 
     // ── Inventory ────────────────────────────────────────────────────────────
     public DbSet<InventorySettingAudit> InventorySettingAudits { get; set; }
@@ -119,6 +120,7 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<BillAudit>().ToTable("bill_audits");
         modelBuilder.Entity<RestaurantSettings>().ToTable("restaurant_settings");
         modelBuilder.Entity<DailyNumberSequence>().ToTable("daily_number_sequences");
+        modelBuilder.Entity<PaymentProviderSetting>().ToTable("payment_provider_settings");
         modelBuilder.Entity<InventorySettingAudit>().ToTable("inventory_setting_audits");
         modelBuilder.Entity<InventoryCategory>().ToTable("inventory_categories");
         modelBuilder.Entity<UnitOfMeasure>().ToTable("units_of_measure");
@@ -220,6 +222,18 @@ public class RestaurantDbContext : DbContext
             entity.Property(a => a.NewValue).HasMaxLength(200);
             entity.Property(a => a.ChangedByUsername).IsRequired().HasMaxLength(120);
             entity.HasIndex(a => a.ChangedAt);
+        });
+
+        modelBuilder.Entity<PaymentProviderSetting>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+            entity.Property(p => p.Code).IsRequired().HasMaxLength(40);
+            entity.Property(p => p.Name).IsRequired().HasMaxLength(80);
+            entity.Property(p => p.Kind).IsRequired().HasMaxLength(20);
+            entity.Property(p => p.ProbeUrl).HasMaxLength(400);
+            entity.Property(p => p.IsAvailable).HasDefaultValue(true);
+            entity.HasIndex(p => p.Code).IsUnique();
         });
 
         modelBuilder.Entity<InventoryCategory>(entity =>

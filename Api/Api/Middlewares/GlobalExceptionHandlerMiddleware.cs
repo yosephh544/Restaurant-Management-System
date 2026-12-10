@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Common.Responses;
 using AppValidationException = RestaurantManagement.Infrustructure.Common.Exceptions.ValidationException;
@@ -50,6 +51,15 @@ public class GlobalExceptionHandlerMiddleware
                 ApiResponse<object?>.Fail(appEx.Message, appEx.ErrorCode, appEx.Errors)
             ),
 
+            // Optimistic-concurrency loss (RowVersion mismatch or rows removed by a
+            // parallel save) is a client-retryable conflict, not a server failure.
+            DbUpdateConcurrencyException => (
+                409,
+                ApiResponse<object?>.Fail(
+                    "This record changed while it was being saved. Reload the page and try again.",
+                    "CONCURRENCY_CONFLICT")
+            ),
+
             // Fallback: log the full details server-side, return a sanitised 500
             _ => HandleUnexpectedException(exception)
         };
@@ -60,7 +70,12 @@ public class GlobalExceptionHandlerMiddleware
                 context.Request.Method, context.Request.Path);
         else
             _logger.LogWarning(exception, "{ErrorCode} — {Method} {Path}",
-                (exception as AppException)?.ErrorCode ?? "APP_EXCEPTION",
+                exception switch
+                {
+                    AppException appEx => appEx.ErrorCode,
+                    DbUpdateConcurrencyException => "CONCURRENCY_CONFLICT",
+                    _ => "UNEXPECTED_EXCEPTION"
+                },
                 context.Request.Method, context.Request.Path);
 
         context.Response.ContentType = "application/json";

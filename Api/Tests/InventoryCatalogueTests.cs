@@ -52,7 +52,7 @@ public sealed class InventoryCatalogueTests
         var main = new InventoryLocation { Id = Guid.NewGuid(), Code = "MAIN", Name = "Main Store", IsActive = true };
         var kitchen = new InventoryLocation { Id = Guid.NewGuid(), Code = "KITCHEN", Name = "Kitchen", IsActive = true };
 
-        db.RestaurantSettings.Add(new RestaurantSettings { Id = Guid.NewGuid(), InventoryEnabled = true });
+        db.RestaurantSettings.Add(new RestaurantSettings { Id = Guid.NewGuid() });
         db.InventoryCategories.Add(category);
         db.UnitsOfMeasure.AddRange(kilogram, gram, sack, packet);
         db.InventoryLocations.AddRange(main, kitchen);
@@ -208,6 +208,55 @@ public sealed class InventoryCatalogueTests
 
         Assert.All(kitchen, b => Assert.Equal(0m, b.Quantity));
         Assert.All(kitchen, b => Assert.True(b.IsLow));
+    }
+
+    [Fact]
+    public async Task UpdateItem_DiffsUnitRowsInsteadOfRecreatingThem()
+    {
+        var f = await SeedAsync("InventoryUnitDiff_" + Guid.NewGuid().ToString("N"));
+        var item = await f.Service.CreateItemAsync(ItemRequest(f));
+
+        var before = await f.Db.InventoryItemUnits.AsNoTracking()
+            .Where(u => u.ItemId == item.Id)
+            .ToDictionaryAsync(u => u.UnitId, u => u.Id);
+
+        var request = ItemRequest(f);
+        request.Units =
+        [
+            new InventoryItemUnitInput { UnitId = f.Kilogram.Id, FactorToBase = 1m, IsDefaultPurchase = true }
+        ];
+
+        var updated = await f.Service.UpdateItemAsync(item.Id, request);
+
+        var remaining = await f.Db.InventoryItemUnits.AsNoTracking()
+            .Where(u => u.ItemId == item.Id)
+            .ToListAsync();
+        var row = Assert.Single(remaining);
+        Assert.Equal(f.Kilogram.Id, row.UnitId);
+        Assert.Equal(before[f.Kilogram.Id], row.Id);
+        Assert.Single(updated.Units);
+    }
+
+    [Fact]
+    public async Task UpdateItem_ChangesBaseUnitWhenItemHasNoStock()
+    {
+        var f = await SeedAsync("InventoryBaseChangeClean_" + Guid.NewGuid().ToString("N"));
+        var item = await f.Service.CreateItemAsync(ItemRequest(f));
+
+        var request = ItemRequest(f, "Egg");
+        request.BaseUnitId = f.Gram.Id;
+        request.Units =
+        [
+            new InventoryItemUnitInput { UnitId = f.Gram.Id, FactorToBase = 1m, IsDefaultPurchase = true }
+        ];
+
+        var updated = await f.Service.UpdateItemAsync(item.Id, request);
+
+        Assert.Equal(f.Gram.Id, updated.BaseUnitId);
+        var row = Assert.Single(await f.Db.InventoryItemUnits.AsNoTracking()
+            .Where(u => u.ItemId == item.Id).ToListAsync());
+        Assert.Equal(f.Gram.Id, row.UnitId);
+        Assert.Equal(1m, row.FactorToBase);
     }
 
     [Fact]

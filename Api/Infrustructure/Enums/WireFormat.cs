@@ -24,6 +24,7 @@ public static class WireFormat
     public const string PaymentPhonePush = "PHONE_PUSH";
     public const string BankTelebirr = "TELEBIRR";
     public const string BankCbe = "CBE";
+    public const string BankArifPay = "ARIFPAY";
 
     public const string VerificationNotRequired = "NOT_REQUIRED";
 

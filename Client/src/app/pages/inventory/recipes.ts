@@ -334,6 +334,8 @@ export class InventoryRecipesPage implements OnInit {
   }
 
   protected async save(row: MenuItemRecipe): Promise<void> {
+    if (this.saving()) return;
+
     const lines: RecipeLineInput[] = [];
     for (const line of this.draft.lines) {
       if (!line.inventoryItemId) {
@@ -363,6 +365,8 @@ export class InventoryRecipesPage implements OnInit {
   }
 
   protected async removeRecipe(row: MenuItemRecipe): Promise<void> {
+    if (this.saving()) return;
+
     this.formError.set('');
     this.saving.set(true);
     const result = await this.store.saveInventoryRecipe(row.menuItemId, { lines: [] });

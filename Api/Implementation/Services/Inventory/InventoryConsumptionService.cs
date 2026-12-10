@@ -46,7 +46,7 @@ public class InventoryConsumptionService : IOrderInventoryService
             .AsNoTracking()
             .FirstOrDefaultAsync(ct);
 
-        if (settings is null || !settings.InventoryEnabled)
+        if (settings is null)
             return;
 
         var allowed = await _db.Branches

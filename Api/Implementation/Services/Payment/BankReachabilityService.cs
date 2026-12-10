@@ -5,9 +5,12 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Payment;
 using RestaurantManagement.Implementation.Interfaces.Payment;
+using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums;
+using RestaurantManagement.Infrustructure.Models.Configuration;
 
 namespace RestaurantManagement.Implementation.Services.Payment;
 
@@ -19,17 +22,43 @@ public sealed class BankReachabilityService : IBankReachabilityService
     private static readonly TimeSpan ProbeDeadline = TimeSpan.FromSeconds(12);
     private const int MaxBodyBytes = 64 * 1024;
     private const string SyntheticReference = "DIAGNOSTIC";
+    private const string ReferencePlaceholder = "{reference}";
+
+    private readonly RestaurantDbContext _db;
+
+    public BankReachabilityService(RestaurantDbContext db) => _db = db;
 
     public async Task<BankReachabilityResponse> CheckAsync(string? reference, CancellationToken ct = default)
     {
         var probe = Sanitize(reference);
-        var targets = new (string Bank, Uri Url)[]
-        {
-            (WireFormat.BankTelebirr, new Uri($"https://transactioninfo.ethiotelecom.et/receipt/{probe}")),
-            (WireFormat.BankCbe, new Uri($"https://mbreciept.cbe.com.et/{probe}"))
-        };
-        var banks = await Task.WhenAll(targets.Select(target => ProbeAsync(target.Bank, target.Url, ct)));
+        var providers = await _db.PaymentProviderSettings
+            .AsNoTracking()
+            .Where(p => p.ProbeUrl != null && p.ProbeUrl != "")
+            .OrderBy(p => p.SortOrder)
+            .ToListAsync(ct);
+
+        var banks = await Task.WhenAll(providers.Select(provider => ProbeProviderAsync(provider, probe, ct)));
         return new() { CheckedAt = DateTime.UtcNow, Reference = probe, Banks = banks };
+    }
+
+    private static async Task<BankReachabilityItem> ProbeProviderAsync(
+        PaymentProviderSetting provider,
+        string reference,
+        CancellationToken ct)
+    {
+        var url = (provider.ProbeUrl ?? string.Empty).Replace(ReferencePlaceholder, reference, StringComparison.OrdinalIgnoreCase);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return new BankReachabilityItem
+            {
+                Bank = provider.Code,
+                Url = url,
+                Error = "The provider's probe URL is not a valid absolute http(s) URL."
+            };
+        }
+
+        return await ProbeAsync(provider.Code, uri, ct);
     }
 
     private static async Task<BankReachabilityItem> ProbeAsync(string bank, Uri url, CancellationToken ct)
@@ -98,9 +127,7 @@ public sealed class BankReachabilityService : IBankReachabilityService
                 Server = Header(head, "server"),
                 RateLimitRemaining = Header(head, "x-ratelimit-remaining"),
                 RateLimitLimit = Header(head, "x-ratelimit-limit"),
-                LooksLikeReceiptPage = bank == WireFormat.BankTelebirr
-                    ? Encoding.UTF8.GetString(body).Contains("telebirr", StringComparison.OrdinalIgnoreCase)
-                    : Encoding.UTF8.GetString(body).TrimStart().StartsWith('{'),
+                LooksLikeReceiptPage = LooksLikeReceiptPage(bank, body),
                 ElapsedMs = clock.ElapsedMilliseconds
             };
             return item;
@@ -121,6 +148,17 @@ public sealed class BankReachabilityService : IBankReachabilityService
         {
             return item with { ElapsedMs = clock.ElapsedMilliseconds, Error = $"The receipt host closed the connection: {error.Message}" };
         }
+    }
+
+    // Only the receipt-style integrations have a body signature worth reporting; a
+    // gateway homepage is reachable without looking like a receipt.
+    private static bool? LooksLikeReceiptPage(string bank, byte[] body)
+    {
+        if (bank == WireFormat.BankTelebirr)
+            return Encoding.UTF8.GetString(body).Contains("telebirr", StringComparison.OrdinalIgnoreCase);
+        if (bank == WireFormat.BankCbe)
+            return Encoding.UTF8.GetString(body).TrimStart().StartsWith('{');
+        return null;
     }
 
     private static string Sanitize(string? reference)

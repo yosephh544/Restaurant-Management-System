@@ -178,7 +178,7 @@ public class StationService : IStationService
         RecalculateOrderStatus(order, now);
 
         order.UpdatedAt = now;
-        await _dbContext.SaveChangesAsync(ct);
+        await SaveTicketAsync(ct);
 
         return await _orderService.GetOrderByIdAsync(orderId, ct);
     }
@@ -233,7 +233,7 @@ public class StationService : IStationService
         RecalculateOrderStatus(order, now);
         order.UpdatedAt = now;
 
-        await _dbContext.SaveChangesAsync(ct);
+        await SaveTicketAsync(ct);
 
         return await _orderService.GetOrderByIdAsync(orderId, ct);
     }
@@ -377,6 +377,20 @@ public class StationService : IStationService
         session.ClosedAt = DateTime.UtcNow;
         if (session.Table is { } table)
             table.Status = TableStatus.Available;
+    }
+
+    // Kitchen balances carry a RowVersion: two operators starting tickets that consume
+    // the same ingredient can lose the update. Surface it as a reloadable conflict.
+    private async Task SaveTicketAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("Stock or the ticket changed while saving. Reload the ticket and try again.");
+        }
     }
 
     private static OrderStatus ResolveStationStatus(IReadOnlyCollection<OrderItem> stationItems)

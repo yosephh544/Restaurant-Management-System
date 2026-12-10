@@ -44,19 +44,15 @@ public sealed class InventorySettingsTests
 
         var updated = await service.UpdateInventorySettingsAsync(new UpdateInventorySettingsRequest
         {
-            Enabled = true,
             BlockNegativeStock = true,
             ApprovalThreshold = 250m
         });
 
-        Assert.True(updated.InventoryEnabled);
         Assert.True(updated.InventoryBlockNegativeStock);
         Assert.Equal(250m, updated.InventoryAdjustmentApprovalThreshold);
 
         var audits = await db.InventorySettingAudits.ToListAsync();
-        Assert.Equal(3, audits.Count);
-        Assert.Contains(audits, a =>
-            a.SettingKey == "inventory.enabled" && a.OldValue == "False" && a.NewValue == "True");
+        Assert.Equal(2, audits.Count);
         Assert.Contains(audits, a =>
             a.SettingKey == "inventory.blockNegativeStock" && a.OldValue == "False" && a.NewValue == "True");
         Assert.Contains(audits, a =>
@@ -79,7 +75,6 @@ public sealed class InventorySettingsTests
         db.RestaurantSettings.Add(new RestaurantSettings
         {
             Id = Guid.NewGuid(),
-            InventoryEnabled = true,
             InventoryBlockNegativeStock = true,
             InventoryAdjustmentApprovalThreshold = 250m
         });
@@ -89,7 +84,6 @@ public sealed class InventorySettingsTests
 
         await service.UpdateInventorySettingsAsync(new UpdateInventorySettingsRequest
         {
-            Enabled = true,
             BlockNegativeStock = true,
             ApprovalThreshold = 250m
         });
@@ -98,7 +92,6 @@ public sealed class InventorySettingsTests
 
         await service.UpdateInventorySettingsAsync(new UpdateInventorySettingsRequest
         {
-            Enabled = true,
             BlockNegativeStock = true,
             ApprovalThreshold = 400m
         });

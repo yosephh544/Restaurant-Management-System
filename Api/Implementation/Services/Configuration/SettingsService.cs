@@ -107,13 +107,6 @@ public class SettingsService : ISettingsService
             ?? throw new UnauthorizedException("Administrator identity could not be verified from token.");
 
         var branding = await LoadBrandingAsync(ct);
-        if (request.Enabled && branding.Restaurant is { InventoryAllowed: false })
-        {
-            throw new ValidationException(
-                "Enabled",
-                "The inventory module is disabled for this restaurant by the platform administrator.");
-        }
-
         var settings = await _dbContext.RestaurantSettings.FirstOrDefaultAsync(ct);
         if (settings is null)
         {
@@ -145,9 +138,6 @@ public class SettingsService : ISettingsService
             });
         }
 
-        Track("inventory.enabled",
-            settings.InventoryEnabled.ToString(),
-            request.Enabled.ToString());
         Track("inventory.blockNegativeStock",
             settings.InventoryBlockNegativeStock.ToString(),
             request.BlockNegativeStock.ToString());
@@ -155,7 +145,6 @@ public class SettingsService : ISettingsService
             settings.InventoryAdjustmentApprovalThreshold.ToString(CultureInfo.InvariantCulture),
             request.ApprovalThreshold.ToString(CultureInfo.InvariantCulture));
 
-        settings.InventoryEnabled = request.Enabled;
         settings.InventoryBlockNegativeStock = request.BlockNegativeStock;
         settings.InventoryAdjustmentApprovalThreshold = request.ApprovalThreshold;
         settings.UpdatedAt = now;
@@ -226,7 +215,6 @@ public class SettingsService : ISettingsService
         AccountName = settings.AccountHolderName,
         PaymentQr = settings.PaymentQrUrl,
         InventoryAllowed = branding.Restaurant?.InventoryAllowed ?? true,
-        InventoryEnabled = settings.InventoryEnabled,
         InventoryBlockNegativeStock = settings.InventoryBlockNegativeStock,
         InventoryAdjustmentApprovalThreshold = settings.InventoryAdjustmentApprovalThreshold
     };

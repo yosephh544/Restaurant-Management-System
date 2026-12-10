@@ -410,7 +410,6 @@ interface SettingsDto {
   accountName?: string | null;
   paymentQr?: string | null;
   inventoryAllowed: boolean;
-  inventoryEnabled: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
 }
@@ -548,7 +547,6 @@ export class Store {
         accountName: dto.accountName ?? '',
         paymentQr: dto.paymentQr ?? '',
         inventoryAllowed: dto.inventoryAllowed,
-        inventoryEnabled: dto.inventoryEnabled,
         inventoryBlockNegativeStock: dto.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: dto.inventoryAdjustmentApprovalThreshold,
       });
@@ -1536,7 +1534,6 @@ export class Store {
         accountName: saved.accountName ?? '',
         paymentQr: saved.paymentQr ?? '',
         inventoryAllowed: saved.inventoryAllowed,
-        inventoryEnabled: saved.inventoryEnabled,
         inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,
       });
@@ -1544,7 +1541,6 @@ export class Store {
   }
 
   async saveInventorySettings(values: {
-    enabled: boolean;
     blockNegativeStock: boolean;
     approvalThreshold: number;
   }): Promise<Result> {
@@ -1553,7 +1549,6 @@ export class Store {
       this.settings.update((current) => ({
         ...current,
         inventoryAllowed: saved.inventoryAllowed,
-        inventoryEnabled: saved.inventoryEnabled,
         inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,
       }));

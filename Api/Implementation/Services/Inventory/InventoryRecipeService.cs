@@ -84,6 +84,29 @@ public class InventoryRecipeService : IInventoryRecipeService
         SaveRecipeRequest request,
         CancellationToken ct = default)
     {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await SaveRecipeOnceAsync(menuItemId, request, ct);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt == 0)
+            {
+                // A parallel save removed or replaced these lines (for example a double submit).
+                _db.ChangeTracker.Clear();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new ConflictException("This recipe was changed by another save. Reload the page and try again.");
+            }
+        }
+    }
+
+    private async Task<MenuItemRecipeDto> SaveRecipeOnceAsync(
+        Guid menuItemId,
+        SaveRecipeRequest request,
+        CancellationToken ct)
+    {
         var item = await _db.MenuItems
             .Include(m => m.Category)
             .FirstOrDefaultAsync(m => m.Id == menuItemId, ct)
@@ -109,22 +132,40 @@ public class InventoryRecipeService : IInventoryRecipeService
         if (inventoryItems.Values.Any(i => !i.IsActive))
             throw new ValidationException("Lines", "Inactive ingredients cannot be added to a recipe.");
 
+        var desired = inputs.ToDictionary(
+            l => l.InventoryItemId,
+            l => Math.Round(l.QuantityInBase, 3));
+
         var existing = await _db.MenuItemRecipeLines
             .Where(l => l.MenuItemId == menuItemId)
             .ToListAsync(ct);
-        _db.MenuItemRecipeLines.RemoveRange(existing);
 
         var now = DateTime.UtcNow;
-        foreach (var input in inputs)
+
+        foreach (var stale in existing.Where(l => !desired.ContainsKey(l.InventoryItemId)))
+            _db.MenuItemRecipeLines.Remove(stale);
+
+        foreach (var (inventoryItemId, quantity) in desired)
         {
-            _db.MenuItemRecipeLines.Add(new MenuItemRecipeLine
+            var line = existing.FirstOrDefault(l => l.InventoryItemId == inventoryItemId);
+            if (line is null)
             {
-                Id = Guid.NewGuid(),
-                MenuItemId = menuItemId,
-                InventoryItemId = input.InventoryItemId,
-                QuantityInBase = Math.Round(input.QuantityInBase, 3),
-                CreatedAt = now
-            });
+                _db.MenuItemRecipeLines.Add(new MenuItemRecipeLine
+                {
+                    Id = Guid.NewGuid(),
+                    MenuItemId = menuItemId,
+                    InventoryItemId = inventoryItemId,
+                    QuantityInBase = quantity,
+                    CreatedAt = now
+                });
+                continue;
+            }
+
+            if (line.QuantityInBase != quantity)
+            {
+                line.QuantityInBase = quantity;
+                line.UpdatedAt = now;
+            }
         }
 
         item.UpdatedAt = now;

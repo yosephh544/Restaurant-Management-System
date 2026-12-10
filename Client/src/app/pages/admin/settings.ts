@@ -101,34 +101,18 @@ import { Icon } from '../../shared/icon';
               <div class="card-head">
                 <div>
                   <div class="card-title">{{ 'Inventory' | t }}</div>
-                  <div class="card-sub">{{ 'Optional stock, purchasing and recipe tracking' | t }}</div>
+                  <div class="card-sub">{{ 'Optional stock, purchasing and recipe tracking. The platform administrator decides whether this restaurant can use it.' | t }}</div>
                 </div>
                 <div class="head-actions">
                   <span class="pill no-dot">
                     <app-icon name="shield" /> {{ 'Super admin' | t }}
                   </span>
-                  <span [class]="'pill no-dot ' + (form.inventoryEnabled ? 'pill-green' : 'pill-grey')">
-                    {{ (form.inventoryEnabled ? 'Enabled' : 'Disabled') | t }}
+                  <span [class]="'pill no-dot ' + (form.inventoryAllowed ? 'pill-green' : 'pill-grey')">
+                    {{ (form.inventoryAllowed ? 'Available' : 'Withdrawn') | t }}
                   </span>
                 </div>
               </div>
               <div class="card-pad stack">
-                <div class="between">
-                  <span>
-                    <strong class="small">{{ 'Inventory module' | t }}</strong>
-                    <span class="hint" style="display: block">{{ 'Shows inventory menus and stock tracking. Off leaves the rest of the system unchanged.' | t }}</span>
-                  </span>
-                  <button
-                    class="switch"
-                    type="button"
-                    [class.on]="form.inventoryEnabled"
-                    [attr.aria-pressed]="form.inventoryEnabled"
-                    (click)="form.inventoryEnabled = !form.inventoryEnabled"
-                  ><span></span></button>
-                </div>
-
-                <div class="divider"></div>
-
                 <div class="between">
                   <span>
                     <strong class="small">{{ 'Block preparation on insufficient stock' | t }}</strong>
@@ -419,7 +403,6 @@ export class SettingsPage {
     if (!this.canManageInventory()) return;
     this.inventoryBusy.set(true);
     const result = await this.store.saveInventorySettings({
-      enabled: this.form.inventoryEnabled,
       blockNegativeStock: this.form.inventoryBlockNegativeStock,
       approvalThreshold: Math.max(
         0,

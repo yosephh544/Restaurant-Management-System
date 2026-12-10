@@ -35,9 +35,6 @@ public class RestaurantSettings : BranchScopedEntity
     /// <summary>Optional link to the restaurant's payment QR image shown on tables.</summary>
     public string? PaymentQrUrl { get; set; }
 
-    /// <summary>Master switch for the inventory module. Off by default so existing deployments are unaffected.</summary>
-    public bool InventoryEnabled { get; set; }
-
     /// <summary>
     /// When true, kitchen preparation is blocked if recipe-linked ingredients are insufficient.
     /// When false (default), preparation continues, negative balances are recorded and surfaced as warnings.
