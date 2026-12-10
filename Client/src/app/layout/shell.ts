@@ -415,19 +415,9 @@ export class Shell implements OnDestroy {
     }
 
     if (role === Role.Storekeeper) {
-      return [
-        {
-          label: t('Inventory'),
-          items: [
-            { label: t('Items'), path: '/inventory/items', icon: 'bag' },
-            { label: t('Main Store'), path: '/inventory/main', icon: 'home' },
-            { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
-            { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
-            { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
-            { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
-          ],
-        },
-      ];
+      // Inventory is restricted to the Owner and Manager until a dedicated
+      // store-manager role exists, so a leftover Storekeeper sees no workspaces.
+      return [];
     }
 
     if (role === Role.SuperAdmin) {

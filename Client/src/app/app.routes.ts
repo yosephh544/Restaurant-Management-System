@@ -202,7 +202,7 @@ export const routes: Routes = [
       {
         path: 'inventory',
         canActivate: [roleGuard],
-        data: { roles: [Role.Manager, Role.Owner, Role.Storekeeper] },
+        data: { roles: [Role.Manager, Role.Owner] },
         children: [
           {
             path: 'items',

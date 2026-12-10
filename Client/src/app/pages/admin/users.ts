@@ -363,7 +363,6 @@ export class UsersPage {
     Role.Waiter,
     Role.Kitchen,
     Role.Bartender,
-    Role.Storekeeper,
   ];
 
   protected readonly roleCards: RoleCard[] = [
@@ -402,12 +401,6 @@ export class UsersPage {
       icon: 'glass',
       blurb: 'Drinks and bar',
       can: ['Bar board and drink tickets', 'Accept and mark drinks ready', 'Report unavailable drinks'],
-    },
-    {
-      role: Role.Storekeeper,
-      icon: 'bag',
-      blurb: 'Stock room',
-      can: ['Inventory items and opening stock', 'Receive and transfer stock', 'Record waste and counts'],
     },
   ];
 

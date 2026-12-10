@@ -21,6 +21,21 @@ public static class DatabaseSeeder
     private static readonly Guid DefaultRestaurantId = Guid.Parse("6a3e9f70-2f4c-4c6e-9a4b-0c1d2e3f4a01");
     private static readonly Guid DefaultBranchId = Guid.Parse("6a3e9f70-2f4c-4c6e-9a4b-0c1d2e3f4a02");
 
+    // Inventory is handled by the Owner and Manager only until a dedicated
+    // store-manager role exists, so no other role may keep these grants.
+    private static readonly string[] InventoryPermissions =
+    [
+        Permissions.InventoryView,
+        Permissions.InventoryItemsManage,
+        Permissions.InventoryPurchase,
+        Permissions.InventoryTransfer,
+        Permissions.InventoryRecipesManage,
+        Permissions.InventoryWaste,
+        Permissions.InventoryAdjust,
+        Permissions.InventoryApprove,
+        Permissions.InventoryReports
+    ];
+
     public static async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
@@ -149,23 +164,24 @@ public static class DatabaseSeeder
 
         await EnsureRolePermissionsAsync(roles[Roles.Kitchen], new[]
         {
-            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.KitchenView, Permissions.KitchenUpdate, Permissions.KitchenCancel,
-            Permissions.InventoryView
+            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.KitchenView, Permissions.KitchenUpdate, Permissions.KitchenCancel
         }, permissions, db, ct);
 
         await EnsureRolePermissionsAsync(roles[Roles.Bartender], new[]
         {
-            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.BarView, Permissions.BarUpdate, Permissions.BarCancel,
-            Permissions.InventoryView
+            Permissions.MenuView, Permissions.AvailabilityManage, Permissions.BarView, Permissions.BarUpdate, Permissions.BarCancel
         }, permissions, db, ct);
 
         await EnsureRolePermissionsAsync(roles[Roles.Storekeeper], new[]
         {
-            Permissions.MenuView,
-            Permissions.InventoryView, Permissions.InventoryItemsManage, Permissions.InventoryPurchase,
-            Permissions.InventoryTransfer, Permissions.InventoryWaste, Permissions.InventoryAdjust,
-            Permissions.InventoryReports
+            Permissions.MenuView
         }, permissions, db, ct);
+
+        // Strip legacy inventory grants from operational roles (inventory is
+        // Owner/Manager only for now). Ensure* above only adds, so revoke here.
+        await RevokeRolePermissionsAsync(roles[Roles.Kitchen], InventoryPermissions, permissions, db, ct);
+        await RevokeRolePermissionsAsync(roles[Roles.Bartender], InventoryPermissions, permissions, db, ct);
+        await RevokeRolePermissionsAsync(roles[Roles.Storekeeper], InventoryPermissions, permissions, db, ct);
 
         await db.SaveChangesAsync(ct);
 
@@ -435,6 +451,30 @@ public static class DatabaseSeeder
                 PermissionId = permissionId
             });
         }
+    }
+
+    private static async Task RevokeRolePermissionsAsync(
+        Role role,
+        IEnumerable<string> permissionNames,
+        IReadOnlyDictionary<string, Guid> permissions,
+        RestaurantDbContext db,
+        CancellationToken ct)
+    {
+        var ids = permissionNames
+            .Distinct()
+            .Where(permissions.ContainsKey)
+            .Select(name => permissions[name])
+            .ToHashSet();
+
+        if (ids.Count == 0)
+            return;
+
+        var stale = await db.RolePermissions
+            .Where(rp => rp.RoleId == role.Id && ids.Contains(rp.PermissionId))
+            .ToListAsync(ct);
+
+        if (stale.Count > 0)
+            db.RolePermissions.RemoveRange(stale);
     }
 
     private static void AssignRolePermissions(

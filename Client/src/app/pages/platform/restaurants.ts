@@ -1255,7 +1255,6 @@ export class PlatformRestaurantsPage implements OnInit {
     Role.Waiter,
     Role.Kitchen,
     Role.Bartender,
-    Role.Storekeeper,
   ];
 
   restaurantEditingId: string | null = null;
